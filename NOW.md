@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/inspirationhouse
 product: Inspiration House (the taste ledger)
-as_of: 2026-11-26
+as_of: 2026-11-29
 head: 6be5686
 lifecycle: live
 production_url: none
@@ -22,10 +22,12 @@ The taste ledger. It turns what Krish saves and judges into a record of why he l
 
 Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture.
 
-## Where it is right now (as of 2026-11-26)
+## Where it is right now (as of 2026-11-29)
 
 <!-- north-star-state {"week_of":"2026-11-23","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"no North Star of its own yet; Krish sets one"} --> **North Star number: U4, not measured.** inspirationhouse has no North Star of its own yet (`docs/NORTH_STAR.md`); Krish sets one.
 
+- Rendered headers, the backstop and the package now name krishanraja/taste-engine (the meter key and repeats refs keep inspirationhouse, which content-engine and ai-harness read). The README maps every reader and writer in the fleet. The weekly run records proposals_open, proposals_oldest_open_days and days_since_last_decision. The workflow signal carve-out from rule 11 is written down and tested. A new collector reads the spoken rules Krish kept or reworded as Make Your Mind Up voice evidence, waiting on content-engine's source list. (2026-11-29)
+- Documentation checked against the code. The README now opens as taste-engine, says its place in the second brain and names its former name; the README and HOW_IT_WORKS.md list the `taste_retro` run beside the other five; the spoken rules collector is written down as built and off until Krish approves content-engine's source migration; decorative divider comments are gone from two source files. Every relative link resolves; every backticked path resolves in this repository or the sibling repository it names. (2026-11-29)
 - Only taste enters the ledger. Every report a session sends through `report_to_taste_engine` is sorted by fixed rules (`src/collect/reportSort.ts`): one about how a session, engine or pipeline behaved, or a session's own notes, never becomes taste, and his words go to content-engine's `engine_incidents`, where the internal auditor reads them; one that names a problem and a judgement stays taste and is filed for the auditor too. Reports filed earlier are sorted the same way on the next daily run. A live dry run on 2026-11-26 read 677 reports: 19 leave taste (18 filed earlier), 64 stay as mixed. (2026-11-26)
 - The README says in one page how to post and how to read; `docs/TWO_WAY.md` is the posting contract with examples; the full stage detail is `docs/HOW_IT_WORKS.md`; design records and the old status log are in `docs/history/`. (2026-11-26)
 - Defects leave the Rejections floor: on 2026-11-23 its run moved 109 records to content-engine's `engine_incidents` and logged 14 mixed ones there while keeping them as taste (Ruling, Krish, 2026-11-23: the taste system holds only preference and inspiration).
@@ -34,14 +36,16 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What changed recently
 
+- 2026-11-29 src/publish/harness.ts, src/rejection/render.ts, src/rejection/publish.ts, src/collect/gitTaste.ts, scripts/taste_backstop.py, package.json, AGENTS.md title, README.md, src/publish/propose.ts, src/cli.ts, src/log.ts, src/signal/vocab.ts, docs/HOW_IT_WORKS.md, src/collect/spokenRules.ts, src/evidence.ts, src/venture.ts, tests.
+- 2026-11-29 README.md, docs/HOW_IT_WORKS.md, src/collect/feedbackCues.ts, src/retro/retro.ts.
 - 2026-11-26 Krish asked that the ledger hold only taste and that anything else go to the internal auditor; session reports are now sorted on arrival and the docs were cut to what a reader needs.
 - 2026-11-23 Krish ruled that the taste system holds only preference and inspiration.
 - 2026-11-14 This `NOW.md` written in the steward's schema; closeout notes fold into it on main.
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-11-26): Read the next `taste_daily` run's counts: `reports_withdrawn_not_taste` 18, `reports_resort_incidents_filed` 55 and `reports_incidents_filed` 11 (as of 2026-11-26), then 0 re-sorted on the run after.
+- Next (2026-11-29): Krish approves a content-engine migration that adds 'spoken_rules' to taste_evidence_source_check, so the spoken rules collector starts writing.
 - Read the next failed `taste_weekly` run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - When a workflow passes `SUPABASE_PROJECT_REF` from a repository variable, drop the default in `src/config.ts` and the test's allowance.
 - Waiting on Krish: a North Star for this repository; `TASTE_REJECTIONS_CLOCK=on` for the rejections floor's daily run.
-- North Star check (2026-11-26): holds.
+- North Star check (2026-11-29): holds.
