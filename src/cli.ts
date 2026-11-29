@@ -7,6 +7,7 @@ import { collectGitTaste, githubFetcher } from './collect/gitTaste.ts'
 import {
   collectIdeaTriage, collectVisibility, collectCreatorMoves, collectDriveArtifacts, collectFeedbackHistory,
 } from './collect/supabaseSources.ts'
+import { collectSpokenRules, sourceAccepted, SPOKEN_SOURCE } from './collect/spokenRules.ts'
 import { collectDrive, sheetEvidence } from './collect/drive.ts'
 import { collectVoiceFolder, VOICE_REF } from './collect/voiceFolder.ts'
 import { collectInstagram } from './collect/instagram.ts'
@@ -24,7 +25,7 @@ import { explainPending } from './explain/whys.ts'
 import { extractSignals, patternsOf } from './signal/extract.ts'
 import { distil } from './distil/claims.ts'
 import { capSkips, readChainCap } from './chainCap.ts'
-import { propose, syncDecisions } from './publish/propose.ts'
+import { propose, readThroughput, syncDecisions } from './publish/propose.ts'
 import { score } from './score/scoreboard.ts'
 import { githubApi, syncHarness } from './publish/harness.ts'
 import { repeatedCorrections, repeatCounts, repeatEnvelopes, sendRepeats } from './publish/repeats.ts'
@@ -75,6 +76,13 @@ async function collect(ctx: Ctx, cfg: ReturnType<typeof loadConfig>): Promise<vo
     ['creator_moves', () => collectCreatorMoves(ctx.db)],
     ['drive_artifacts', () => collectDriveArtifacts(ctx.db)],
     ['feedback_hist', () => collectFeedbackHistory(ctx.db)],
+    // His read-aloud rules (src/collect/spokenRules.ts). The ledger refuses the source until content-engine's migration
+    // lists it, so until then a real run reads nothing and counts it; a dry run still reads, to show what would come.
+    ['spoken_rules', async () => {
+      const ok = await sourceAccepted(ctx.db, SPOKEN_SOURCE)
+      if (!ok) ctx.counts.spoken_rules_source_missing = 1
+      return ok || ctx.dry ? collectSpokenRules(ctx.db) : []
+    }],
   ]
   if (ctx.ledger) groups.push(['inspiration_page', () => answeredItemEvidence(ctx.db)])
   if (ctx.google) {
@@ -342,6 +350,8 @@ async function weekly(ctx: Ctx, now: Date): Promise<{ status: RunStatus; reason:
   }
   const p = await propose(ctx.db, now, !ctx.dry)
   Object.assign(ctx.counts, { eligible: p.eligible, proposed: p.proposed })
+  // Whether he is deciding what reaches him: a ceiling with proposals open for weeks is stalled (counts only).
+  Object.assign(ctx.counts, await readThroughput(ctx.db, now))
   const sc = await score(ctx.db, now, !ctx.dry)
   Object.assign(ctx.counts, { score_weeks: sc.weeks, metrics: sc.metrics })
   if (ctx.dry) ctx.preview.scoreboard = sc.rows

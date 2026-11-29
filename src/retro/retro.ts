@@ -164,7 +164,7 @@ export function due(now: Date, last: Date | null, newlyScored: number): { due: b
   return { due: false, why: 'not yet due' }
 }
 
-// ---------------------------------------------------------------- the database
+// The database
 
 /** The scored pieces of the venture, with his latest score, the choices they recorded and, where read, engagement. */
 export async function readPieces(db: Db): Promise<{ pieces: Piece[]; scoresMissing: boolean; engagementRead: boolean }> {

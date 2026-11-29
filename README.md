@@ -1,8 +1,14 @@
-# Taste engine (Inspiration House)
+# taste-engine
 
 The ledger of Krish's taste. It keeps what he likes and dislikes, in his own words, works out why, and puts the
 patterns to him as rules. Only the rules he approves reach the systems that write and make things for him. Each
 venture keeps its own taste.
+
+In Krish's AI second brain it is an engine, the creative memory the makers work from: he never explains his taste
+twice, and a mistake he rejected does not come back. Mostly it organises the mundane, carrying his corrections to every
+maker so he need not repeat them; it also feeds the spark, bringing what he saved back to Sunday's plan as cues. Until
+its rename it was called Inspiration House (`inspirationhouse`), and a few keys other repositories read still use that
+name.
 
 It holds **taste and creative preference only**: how a piece, a page, a voice or an idea should look, read, sound or
 feel. Problems go to the internal auditor (below).
@@ -50,6 +56,20 @@ A rule exists only once Krish approves or rewords it. Nothing here decides for h
 
 The ceiling is what he saves and likes. The floor is what he rejected (`src/rejection/`).
 
+## Its job in the fleet
+
+It is the fleet's creative memory. It sets the ceiling from what he saves, the floor from what he rejects, brings
+saved ideas back on Sunday as cues, and counts his repeated corrections for ai-harness's North Star.
+
+| System | Reads from it or writes to it |
+|---|---|
+| Control Center | `report_to_taste_engine` files reports in; `get_approved_taste` serves approved rules; its clock (`api/_tasteClock.ts`) starts every run |
+| content-engine | `scripts/floor.py` reads the floor (`config/rejection-floor.json`); `_taste.ts` reads approved claims while drafting; `feedback_cues` carries cues to Sunday's plan; `engine_incidents` takes what is not taste |
+| ai-harness | `approved-taste.md` for `krish-voice` and `krish-design`, by pull request; `scripts/north-star.mjs` counts the repeats this engine sends |
+| internal-auditor | Reads the incidents through Control Center's `engine_failures` feed |
+| content-watcher | Its readings (`content_reads`) and machine stills tag the cards, with no download |
+| divergence-engine | Documented as taking the floor and cues as cliches (its `docs/WHEN-TO-USE.md`); not wired yet |
+
 ## Run it
 
 ```bash
@@ -64,7 +84,8 @@ A dry run refuses every write. In a cloud session, route Node through the proxy:
 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=<the proxy's CA bundle> pnpm engine daily --dry-run`.
 
 Runs happen on GitHub Actions, started by Control Center's clock, and are recorded in content-engine's
-`content_engine_runs` (`taste_daily`, `taste_weekly`, `taste_harness`, `taste_cards`, `taste_rejections`). The tables
+`content_engine_runs` (`taste_daily`, `taste_weekly`, `taste_harness`, `taste_cards`, `taste_rejections`,
+`taste_retro`). The tables
 live in content-engine and change only by its migrations.
 
 ## Where the rest is

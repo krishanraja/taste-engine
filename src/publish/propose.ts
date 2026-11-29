@@ -119,3 +119,26 @@ export async function syncDecisions(db: Db, write = true): Promise<{ retired: nu
   )
   return { retired: Number(rows[0]?.n ?? 0) }
 }
+
+/** The proposals this engine filed, by status and time only (never the assertion, which carries his words). */
+export const THROUGHPUT_SQL = `
+  select status, created_at, decided_at from public.mindmake_studio_learning_proposals
+  where scope->>'source' = 'taste_ledger'`
+
+export interface ProposalRow { status: string; created_at: string | Date; decided_at: string | Date | null }
+
+/** How the ceiling's proposals are moving, so the run ledger shows when they stall. Counts only. A figure with nothing
+ *  to measure (no open proposal, no decision yet) is left out, never written as a 0. */
+export function throughputOf(rows: ProposalRow[], now: Date): Record<string, number> {
+  const days = (at: string | Date) => Math.floor((now.getTime() - new Date(at).getTime()) / 86_400_000)
+  const open = rows.filter(r => r.status === 'proposed')
+  const decided = rows.filter(r => r.status !== 'proposed' && r.decided_at)
+  const out: Record<string, number> = { proposals_open: open.length }
+  if (open.length) out.proposals_oldest_open_days = Math.max(...open.map(r => days(r.created_at)))
+  if (decided.length) out.days_since_last_decision = Math.min(...decided.map(r => days(r.decided_at!)))
+  return out
+}
+
+export async function readThroughput(db: Db, now: Date): Promise<Record<string, number>> {
+  return throughputOf(await db.query<ProposalRow>(THROUGHPUT_SQL), now)
+}

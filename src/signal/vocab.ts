@@ -7,6 +7,13 @@
 // A dimension is one of the ledger's craft layers (content-engine's taste_layers), so a signal joins to the whys and
 // claims of the same layer, plus two that are not craft: `subject` (what a thing is about; anti-echo, readers never
 // see it as taste) and `workflow` (how he wants the system to work with him, which much of his feedback is about).
+//
+// The `workflow` dimension is a narrow carve-out from AGENTS.md rule 11 (only taste enters the ledger). It is read only
+// from evidence that already passed the sort into the ledger (a mixed report is kept whole), and it exists only so a
+// correction he makes again and again can be counted for ai-harness's North Star: src/publish/repeats.ts sends each
+// repeated workflow slug, as counts with none of his words, to the skill that owns it (owningSkill, krish-principles).
+// A workflow signal never becomes a why, a claim or an approved rule: the explain stage (WhySchema) and distil
+// (ClaimSchema) allow only the kinds `form` and `subject`, and test/signals.test.ts holds that.
 
 export const VOCAB_REV = 'vocab-v1'
 

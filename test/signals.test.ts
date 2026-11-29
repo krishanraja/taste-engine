@@ -6,6 +6,9 @@ import { DIMENSIONS, FORM_DIMENSIONS, VOCAB, slugOf, kindOf } from '../src/signa
 import { normalise, versionOf, FULL_TEXT, type Evidence } from '../src/evidence.ts'
 import { safeFields } from '../src/log.ts'
 import type { Db } from '../src/db.ts'
+import { WhySchema } from '../src/explain/whys.ts'
+import { ClaimSchema } from '../src/distil/claims.ts'
+import { owningSkill } from '../src/publish/repeats.ts'
 import type { Llm } from '../src/llm.ts'
 
 // Synthetic evidence only; nothing here is anything Krish said.
@@ -222,5 +225,26 @@ describe('extractSignals', () => {
 describe('the public log', () => {
   it('carries the signals stage\'s counts and nothing it says', () => {
     expect(safeFields({ signals_written: 4, signals_other: 1, signals_label: 'his words' })).toEqual({ signals_written: 4, signals_other: 1 })
+  })
+})
+
+// AGENTS.md rule 11 keeps everything that is not taste out of the ledger. The workflow dimension is its one carve-out:
+// counted only as a repeated correction for ai-harness's North Star, and never a why, a claim or an approved rule.
+describe('the workflow carve-out', () => {
+  it('lets a workflow signal reach only the repeats, sent to krish-principles', () => {
+    expect(kindOf('workflow')).toBe('workflow')
+    expect(owningSkill('voice', 'workflow')).toBe('krish-principles')
+  })
+
+  it('never lets the explain stage write a workflow why', () => {
+    const kinds = WhySchema.shape.items.element.shape.whys.element.shape.kind.options
+    expect([...kinds].sort()).toEqual(['form', 'subject'])
+    expect(kinds).not.toContain('workflow')
+  })
+
+  it('never lets distil draft a workflow claim', () => {
+    const kinds = ClaimSchema.shape.claims.element.shape.kind.options
+    expect([...kinds].sort()).toEqual(['form', 'subject'])
+    expect(kinds).not.toContain('workflow')
   })
 })

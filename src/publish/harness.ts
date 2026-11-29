@@ -59,7 +59,7 @@ export function renderApproved(rules: ApprovedRule[], skill: string, lanes: read
     `# Approved taste rules for ${skill}`,
     '',
     'Krish approved or reworded each of these himself, on the board or in Control Center, from a claim the taste ledger',
-    '(`krishanraja/inspirationhouse`) built only from his own words and actions. Each names that claim (`taste_claims.id`).',
+    '(`krishanraja/taste-engine`) built only from his own words and actions. Each names that claim (`taste_claims.id`).',
     'They arrive here only by a pull request he merges.',
     // ai-harness's judge panel (pull request 193) asked who asked for this path; these are his written asks.
     'He asked for this path in writing: rules arrive by pull request (Ruling, Krish, 2026-10-24: "Rules arrive by PR"),',
@@ -131,7 +131,7 @@ export const CLOSEOUT_LINE = 'Closeout: not needed, the approved taste rules are
 
 export function pullBody(hash: string): string {
   return [
-    'The taste rules Krish approved, rendered per venture for the `krish-voice` and `krish-design` skills by the taste ledger (`krishanraja/inspirationhouse`, `engine harness`).',
+    'The taste rules Krish approved, rendered per venture for the `krish-voice` and `krish-design` skills by the taste ledger (`krishanraja/taste-engine`, `engine harness`).',
     '',
     "Nothing reaches a skill until this is merged. This repository is public: each rule's wording, including any rewording in his own words, becomes public on merge.",
     '',
