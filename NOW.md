@@ -24,7 +24,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## Where it is right now (as of 2026-11-29)
 
-<!-- north-star-state {"week_of":"2026-11-23","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"no North Star of its own yet; Krish sets one"} --> **North Star number: U4, not measured.** inspirationhouse has no North Star of its own yet (`docs/NORTH_STAR.md`); Krish sets one.
+<!-- north-star-state {"week_of":"2026-11-30","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"not measured yet; ladder pending its first reading"} --> **North Star number: U4, not measured.** Taste rules Krish has approved that the makers read: not measured yet, on the way to 40 by 22 February 2027. Measuring it comes first.
 
 - the North Star now names what it serves above it (the Serves line Krish approved on 2026-11-29), so the auditor's vision check can trace its number to the Ikigai or the priority ladder. (2026-11-29)
 - Rendered headers, the backstop and the package now name krishanraja/taste-engine (the meter key and repeats refs keep inspirationhouse, which content-engine and ai-harness read). The README maps every reader and writer in the fleet. The weekly run records proposals_open, proposals_oldest_open_days and days_since_last_decision. The workflow signal carve-out from rule 11 is written down and tested. A new collector reads the spoken rules Krish kept or reworded as Make Your Mind Up voice evidence, waiting on content-engine's source list. (2026-11-29)
