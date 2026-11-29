@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ELIGIBLE_SQL, mondayOf } from '../src/publish/propose.ts'
+import { ELIGIBLE_SQL, THROUGHPUT_SQL, mondayOf, throughputOf } from '../src/publish/propose.ts'
 
 // The eligibility query runs against the real schema in test/pipeline.int.test.ts. These pin the two rules a review
 // found missing, so they cannot quietly go again.
@@ -18,5 +18,28 @@ describe('which claims may be proposed', () => {
 
   it('batches by the Monday of the week', () => {
     expect(mondayOf(new Date('2026-10-24T12:00:00Z'))).toBe('2026-10-19')
+  })
+})
+
+describe('how the proposals are moving', () => {
+  const now = new Date('2026-11-29T12:00:00Z')
+
+  it('reads only the proposals this engine filed, and never their words', () => {
+    const flat = THROUGHPUT_SQL.replace(/\s+/g, ' ')
+    expect(flat).toContain(`scope->>'source' = 'taste_ledger'`)
+    expect(flat).not.toMatch(/assertion|proposed_change|regression_cases/)
+  })
+
+  it('counts the open ones, the oldest in days, and the days since his last decision', () => {
+    expect(throughputOf([
+      { status: 'proposed', created_at: '2026-11-15T09:00:00Z', decided_at: null },
+      { status: 'proposed', created_at: '2026-11-26T09:00:00Z', decided_at: null },
+      { status: 'approved', created_at: '2026-11-01T09:00:00Z', decided_at: '2026-11-20T09:00:00Z' },
+      { status: 'rejected', created_at: '2026-11-01T09:00:00Z', decided_at: '2026-11-24T09:00:00Z' },
+    ], now)).toEqual({ proposals_open: 2, proposals_oldest_open_days: 14, days_since_last_decision: 5 })
+  })
+
+  it('leaves out a figure it has nothing to measure from, never writing it as a 0', () => {
+    expect(throughputOf([], now)).toEqual({ proposals_open: 0 })
   })
 })

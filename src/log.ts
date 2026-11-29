@@ -8,6 +8,8 @@ const ALLOWED = new Set([
   'drafted', 'resolved', 'retired', 'code', 'hint',
   // Linking the links he pasted to their cards, and the cards job (src/tag/links.ts).
   'requests_linked', 'slides_folded', 'notes_kept', 'waiting_for_reading',
+  // How the weekly proposals are moving (src/publish/propose.ts, throughputOf).
+  'proposals_open', 'proposals_oldest_open_days', 'days_since_last_decision',
 ])
 
 export function safeFields(fields: Record<string, unknown>): Record<string, unknown> {

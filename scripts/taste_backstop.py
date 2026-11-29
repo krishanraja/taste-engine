@@ -32,7 +32,7 @@ OUTBOX = Path('.scratch') / 'taste' / 'backstop.jsonl'
 # This repository serves several ventures, and its sessions' corrections are about the chain's taste engine, so they
 # file under Make Your Mind Up's slug (Ruling, Krish, 2026-10-29, relayed by the Wave 2 and 3 orchestrator: Q20 "yes").
 VENTURE = 'publication'
-REPO = 'krishanraja/inspirationhouse'
+REPO = 'krishanraja/taste-engine'
 MAX_LINE = 600
 MAX_TRANSCRIPT = 50 * 1024 * 1024
 

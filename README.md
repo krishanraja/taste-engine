@@ -50,6 +50,20 @@ A rule exists only once Krish approves or rewords it. Nothing here decides for h
 
 The ceiling is what he saves and likes. The floor is what he rejected (`src/rejection/`).
 
+## Its job in the fleet
+
+It is the fleet's creative memory. It sets the ceiling from what he saves, the floor from what he rejects, brings
+saved ideas back on Sunday as cues, and counts his repeated corrections for ai-harness's North Star.
+
+| System | Reads from it or writes to it |
+|---|---|
+| Control Center | `report_to_taste_engine` files reports in; `get_approved_taste` serves approved rules; its clock (`api/_tasteClock.ts`) starts every run |
+| content-engine | `scripts/floor.py` reads the floor (`config/rejection-floor.json`); `_taste.ts` reads approved claims while drafting; `feedback_cues` carries cues to Sunday's plan; `engine_incidents` takes what is not taste |
+| ai-harness | `approved-taste.md` for `krish-voice` and `krish-design`, by pull request; `scripts/north-star.mjs` counts the repeats this engine sends |
+| internal-auditor | Reads the incidents through Control Center's `engine_failures` feed |
+| content-watcher | Its readings (`content_reads`) and machine stills tag the cards, with no download |
+| divergence-engine | Documented as taking the floor and cues as cliches (its `docs/WHEN-TO-USE.md`); not wired yet |
+
 ## Run it
 
 ```bash

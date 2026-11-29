@@ -12,7 +12,7 @@ export const FLOOR_CLOSEOUT_LINE = 'Closeout: not needed, config/rejection-floor
 
 export function floorPullBody(hash: string): string {
   return [
-    "The rejection floor, rendered from Krish's rejections by the Rejections engine (`krishanraja/inspirationhouse`, `engine rejections`): what he rejected, his words, and the standards no finished piece may fall beneath, by format.",
+    "The rejection floor, rendered from Krish's rejections by the Rejections engine (`krishanraja/taste-engine`, `engine rejections`): what he rejected, his words, and the standards no finished piece may fall beneath, by format.",
     '',
     'Sessions read it with `python3 scripts/floor.py --format <format>`, and no session reads it until this is merged. This repository is public, so the file, with his words, is public from the moment this pull request opens (as config/learnings.json already holds them), and it stays in the pull request\'s history if the pull request is closed. The file holds no PC path, Drive path or id, session id or email (the engine refuses to render one that does).',
     '',

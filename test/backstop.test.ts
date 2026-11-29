@@ -49,7 +49,7 @@ describe.skipIf(!hasPython)('taste_backstop.py', () => {
     expect(existsSync(file)).toBe(true)
     const rows = readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l))
     expect(rows).toHaveLength(3)
-    for (const r of rows) expect(r).toMatchObject({ repository: 'krishanraja/inspirationhouse', venture: 'publication', posted: false })
+    for (const r of rows) expect(r).toMatchObject({ repository: 'krishanraja/taste-engine', venture: 'publication', posted: false })
   })
 
   it('never fails the end of a session, whatever it is given', () => {

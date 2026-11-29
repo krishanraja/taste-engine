@@ -12,7 +12,7 @@ export type Source =
   | 'learnings_json' | 'title_verdicts' | 'golden_examples' | 'rejected_lines'
   | 'style_references' | 'style_bank' | 'drive_cold' | 'drive_video'
   | 'what_i_like_sheet' | 'idea_triage' | 'feedback_hist' | 'creator_move'
-  | 'visibility_target' | 'drive_artifact' | 'inspiration_page' | 'session_report'
+  | 'visibility_target' | 'drive_artifact' | 'inspiration_page' | 'session_report' | 'spoken_rules'
 
 export interface Evidence {
   source: Source

@@ -62,6 +62,8 @@ export const SOURCE_VENTURE = {
   drive_cold: MYMU, drive_video: MYMU, what_i_like_sheet: MYMU, inspiration_page: MYMU,
   // The idea queue, the creators he follows and the strategy folder's artifacts: what Make Your Mind Up makes.
   idea_triage: MYMU, creator_move: MYMU, drive_artifact: MYMU,
+  // The read-aloud rules he kept or reworded: Make Your Mind Up's video scripts (src/collect/spokenRules.ts).
+  spoken_rules: MYMU,
 } as const satisfies Record<ConstantSource, Venture>
 
 /** What a row's venture may depend on beyond its source: its visibility target's product, its agent, its report. */

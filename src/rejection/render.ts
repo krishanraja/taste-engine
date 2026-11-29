@@ -411,7 +411,7 @@ export function renderFloorReport(input: RenderInput, rulings: FloorRulings = NO
   const doc = {
     _about: [
       'The rejection floor: what Krish rejected in production work, with his reasons, and the standards no finished piece may fall beneath.',
-      'Written only by the Rejections engine (krishanraja/inspirationhouse, src/rejection/) and changed only by a pull request he merges. Never edit it by hand.',
+      'Written only by the Rejections engine (krishanraja/taste-engine, src/rejection/) and changed only by a pull request he merges. Never edit it by hand.',
       'Read it for the format you are making (python3 scripts/floor.py --format <format>) before the brief, and check the finished file against it before delivery.',
       "his_words are his, verbatim, except that a link, path, id or email inside them is shown as [link], [path], [id] or [email]; the floor database keeps them whole. what, piece and wanted_instead are a session's description, never his words.",
       'A standard is approved or reworded by him, or a draft the engine read into his rejections. Reviewers and pre-delivery checks may test work against approved and reworded standards and his words, for craft and process only, never subject (Ruling, Krish, 2026-10-28).',

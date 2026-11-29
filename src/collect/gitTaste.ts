@@ -19,7 +19,7 @@ export type FetchJson = (path: string) => Promise<unknown>
 
 export function githubFetcher(cfg: Config): FetchJson {
   return async (path: string) => {
-    const headers: Record<string, string> = { accept: 'application/vnd.github.raw+json', 'user-agent': 'inspirationhouse' }
+    const headers: Record<string, string> = { accept: 'application/vnd.github.raw+json', 'user-agent': 'taste-engine' }
     if (cfg.CONTENT_ENGINE_READ_TOKEN) headers.authorization = `Bearer ${cfg.CONTENT_ENGINE_READ_TOKEN}`
     const url = `https://api.github.com/repos/${cfg.CONTENT_ENGINE_REPO}/contents/${path}?ref=${encodeURIComponent(cfg.CONTENT_ENGINE_REF)}`
     let res = await fetch(url, { headers })

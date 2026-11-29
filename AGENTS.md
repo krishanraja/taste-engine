@@ -1,4 +1,4 @@
-# Working in Inspiration House
+# Working in the taste engine
 
 <!-- north-star:start -->
 ## North Star: read it first, every session
