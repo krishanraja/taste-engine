@@ -136,7 +136,6 @@ export interface Cue {
   venture: Venture
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Reading his words. Each pattern is a use his words name.
 
 const WIDER = /\b(?:wider|bigger|broader|larger)\s+(?:[\w'’-]+\s+){0,5}?(?:piece|story|series|picture|article|video)\b|\b(?:as|for) context\b|\bcontext for\b/i
@@ -201,7 +200,6 @@ export function classify(s: Said): Reading | 'skip' | null {
   return null
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Reading the sources.
 
 export interface QueueRow { id: string; idea: string | null; triage: unknown; history: unknown; at: string }
@@ -294,7 +292,6 @@ export async function readCardRows(db: Db): Promise<CardRow[]> {
   )
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // The publish board's presses.
 
 export interface BoardRow {
@@ -487,7 +484,6 @@ export async function readBoardRows(db: Db): Promise<BoardRow[]> {
   )
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // The model's guess, only where no rule fires.
 
 export const CUE_PROMPT_REV = 'cues-v1'
@@ -525,7 +521,6 @@ export function renderSaid(ref: number, s: Said): string {
 
 export const saidHash = (s: string): string => contentHash(s.replace(/\s+/g, ' ').trim())
 
-// ---------------------------------------------------------------------------------------------------------------
 // From readings to cues.
 
 const keyOf = (c: { source: string; sourceRef: string; subjectRef: string }) => `${c.source}\u0000${c.sourceRef}\u0000${c.subjectRef}`
@@ -607,7 +602,6 @@ export function guessFor(existing: ExistingCue[], s: Said): Reading | null {
   return null
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Writing: what changes, decided here and tested; the SQL only carries it out.
 
 export interface ExistingCue {
@@ -710,7 +704,6 @@ async function applyPlan(db: Db, plan: CuePlan): Promise<{ inserted: number; upd
   return { inserted, updated, withdrawn }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // The stage.
 
 export interface CueResult {

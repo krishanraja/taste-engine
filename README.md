@@ -1,8 +1,14 @@
-# Taste engine (Inspiration House)
+# taste-engine
 
 The ledger of Krish's taste. It keeps what he likes and dislikes, in his own words, works out why, and puts the
 patterns to him as rules. Only the rules he approves reach the systems that write and make things for him. Each
 venture keeps its own taste.
+
+In Krish's AI second brain it is an engine, the creative memory the makers work from: he never explains his taste
+twice, and a mistake he rejected does not come back. Mostly it organises the mundane, carrying his corrections to every
+maker so he need not repeat them; it also feeds the spark, bringing what he saved back to Sunday's plan as cues. Until
+its rename it was called Inspiration House (`inspirationhouse`), and a few keys other repositories read still use that
+name.
 
 It holds **taste and creative preference only**: how a piece, a page, a voice or an idea should look, read, sound or
 feel. Problems go to the internal auditor (below).
@@ -78,7 +84,8 @@ A dry run refuses every write. In a cloud session, route Node through the proxy:
 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=<the proxy's CA bundle> pnpm engine daily --dry-run`.
 
 Runs happen on GitHub Actions, started by Control Center's clock, and are recorded in content-engine's
-`content_engine_runs` (`taste_daily`, `taste_weekly`, `taste_harness`, `taste_cards`, `taste_rejections`). The tables
+`content_engine_runs` (`taste_daily`, `taste_weekly`, `taste_harness`, `taste_cards`, `taste_rejections`,
+`taste_retro`). The tables
 live in content-engine and change only by its migrations.
 
 ## Where the rest is

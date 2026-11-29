@@ -1,0 +1,4 @@
+Status: Documentation checked against the code. The README now opens as taste-engine, says its place in the second brain and names its former name; the README and HOW_IT_WORKS.md list the `taste_retro` run beside the other five; the spoken rules collector is written down as built and off until Krish approves content-engine's source migration; decorative divider comments are gone from two source files. Every relative link resolves; every backticked path resolves in this repository or the sibling repository it names.
+Next: The NOW.md front matter and heading still say krishanraja/inspirationhouse; the next steward pass or fold should rename them to krishanraja/taste-engine.
+Changed: README.md, docs/HOW_IT_WORKS.md, src/collect/feedbackCues.ts, src/retro/retro.ts.
+North Star check (2026-11-29): holds.
