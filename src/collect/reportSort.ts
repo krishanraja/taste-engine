@@ -62,3 +62,36 @@ export function classOfReport(body: string): ReportClass {
 
 /** The incident a report leaves for the auditor, keyed so a report is filed at most once. */
 export const incidentRefOf = (reportId: string): string => `taste-report:${reportId}`
+
+// ── Krish's answers to a growth engine's proposals (src/collect/engineAmends.ts) ───────────────────────────────────
+
+/** Bump when a rule below changes what is sorted where. Kept apart from REPORT_SORT_REV, so a change here never re-sorts
+ *  the session reports. */
+export const AMEND_SORT_REV = 'amends-2026-12-01'
+
+/**
+ * His No reasons that say the engine aimed at the wrong person, audience or size (Control Center's reason codes on
+ * growth_engine_proposals.decided_reason_code). Who to reach is the engine's targeting, never his taste: these go to the
+ * auditor. `pitch_off` is about the words and `not_now` about timing, so neither is here.
+ */
+export const TARGETING_REASONS: readonly string[] = ['wrong_person', 'wrong_audience', 'already_in_touch', 'too_small', 'not_my_topic']
+
+/** The fields of an engine's action whose change is wording, design or targeting; any other field is neither (a date,
+ *  a slot, a mode), so a change only there is counted and filed as nothing. Matched on the last key of a changed path. */
+export const WORDING_KEYS: readonly string[] = ['subject', 'body', 'text', 'words', 'caption', 'headline', 'title', 'label', 'message', 'copy', 'hook', 'value', 'line', 'lines']
+export const DESIGN_KEYS: readonly string[] = ['image', 'images', 'visual', 'visuals', 'design', 'cover', 'thumbnail', 'style', 'layout', 'font', 'colour', 'color', 'asset_ref']
+export const TARGETING_KEYS: readonly string[] = ['recipient_contact_id', 'contact_id', 'recipient', 'to', 'mailbox', 'channel', 'url', 'subject_ref', 'person', 'audience', 'row', 'rank', 'buffer_channel_id']
+
+export type AmendClass = 'wording' | 'design' | 'targeting' | 'other'
+
+/** What one changed field of an action is, by its last key. Pure. */
+export function classOfField(path: string): AmendClass {
+  const key = (path.split('.').pop() ?? '').replace(/\[\d+\]$/, '').toLowerCase()
+  if (WORDING_KEYS.includes(key)) return 'wording'
+  if (DESIGN_KEYS.includes(key)) return 'design'
+  if (TARGETING_KEYS.includes(key)) return 'targeting'
+  return 'other'
+}
+
+/** The incident one engine proposal leaves for the auditor, keyed so it is filed at most once. */
+export const proposalIncidentRef = (rowId: string): string => `engine-proposal:${rowId}`

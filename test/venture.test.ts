@@ -10,12 +10,12 @@ import {
 const SOURCES: Source[] = [
   'learnings_json', 'title_verdicts', 'golden_examples', 'rejected_lines', 'style_references', 'style_bank', 'drive_cold',
   'drive_video', 'what_i_like_sheet', 'idea_triage', 'feedback_hist', 'creator_move', 'visibility_target', 'drive_artifact',
-  'inspiration_page', 'session_report', 'spoken_rules',
+  'inspiration_page', 'session_report', 'spoken_rules', 'engine_amend',
 ]
 
 describe('the venture of a row', () => {
-  it('is Make Your Mind Up\'s for every source but the three that depend on the row', () => {
-    for (const s of SOURCES.filter(s => !['session_report', 'visibility_target', 'feedback_hist'].includes(s))) {
+  it('is Make Your Mind Up\'s for every source but the four that depend on the row', () => {
+    for (const s of SOURCES.filter(s => !['session_report', 'visibility_target', 'feedback_hist', 'engine_amend'].includes(s))) {
       expect(ventureOf(s), s).toBe('publication')
       expect(SOURCE_VENTURE[s as keyof typeof SOURCE_VENTURE], s).toBe('publication')
     }
@@ -38,6 +38,15 @@ describe('the venture of a row', () => {
     expect(ventureOf('session_report', { report: 'heartside' })).toBe('heartside')
     expect(ventureOf('session_report', { report: null })).toBeNull()
     expect(ventureOf('session_report')).toBeNull()
+  })
+
+  it('takes an engine amendment\'s venture from its engine id, and none for a specialist or an engine not listed', () => {
+    expect(ventureOf('engine_amend', { engine: 'growth-mindmake' })).toBe('mindmake')
+    expect(ventureOf('engine_amend', { engine: 'growth-makeyourmindup' })).toBe('publication')
+    expect(ventureOf('engine_amend', { engine: 'growth-fulltime' })).toBe('full_time')
+    expect(ventureOf('engine_amend', { engine: 'strategist' })).toBeNull()
+    expect(ventureOf('engine_amend', { engine: 'growth-new' })).toBeNull()
+    expect(ventureOf('engine_amend')).toBeNull()
   })
 
   it('never depends on anything a model could say: the facts are the row\'s own columns', () => {

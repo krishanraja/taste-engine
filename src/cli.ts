@@ -12,7 +12,8 @@ import { collectDrive, sheetEvidence } from './collect/drive.ts'
 import { collectVoiceFolder, VOICE_REF } from './collect/voiceFolder.ts'
 import { collectInstagram } from './collect/instagram.ts'
 import { syncCues } from './collect/feedbackCues.ts'
-import { sortFiledReports, syncReports } from './collect/sessionReports.ts'
+import { fileIncidents, sortFiledReports, syncReports } from './collect/sessionReports.ts'
+import { AMEND_SOURCE, collectEngineAmends } from './collect/engineAmends.ts'
 import { connectGoogle, googleConfigured, type Google } from './google.ts'
 import { anthropicLlm, staged, type Llm } from './llm.ts'
 import { Meter } from './meter.ts'
@@ -82,6 +83,25 @@ async function collect(ctx: Ctx, cfg: ReturnType<typeof loadConfig>): Promise<vo
       const ok = await sourceAccepted(ctx.db, SPOKEN_SOURCE)
       if (!ok) ctx.counts.spoken_rules_source_missing = 1
       return ok || ctx.dry ? collectSpokenRules(ctx.db) : []
+    }],
+    // His amended engine words (src/collect/engineAmends.ts): wording and design changes are his action; targeting
+    // and problems go to the auditor's engine_incidents. Counts only in the log. The ledger refuses the source until
+    // content-engine's migration lists it, so until then a real run files the incidents and writes no evidence.
+    ['engine_amends', async () => {
+      const { filed, result } = await collectEngineAmends(ctx.db)
+      if (result.missing) { ctx.counts.engine_amends_table_missing = 1; return [] }
+      ctx.counts.engine_amends_read = result.read
+      ctx.counts.engine_amends_wording = result.wording
+      ctx.counts.engine_amends_design = result.design
+      ctx.counts.engine_amends_amount_only = result.amountOnly
+      ctx.counts.engine_amends_other_fields = result.otherFields
+      ctx.counts.engine_amends_unassigned = result.unassigned
+      ctx.counts.engine_amends_incidents = result.incidents
+      const incidents = filed.flatMap(f => f.incident ? [f.incident] : [])
+      if (!ctx.dry) ctx.counts.engine_amends_incidents_filed = await fileIncidents(ctx.db, incidents)
+      const ok = await sourceAccepted(ctx.db, AMEND_SOURCE)
+      if (!ok) ctx.counts.engine_amend_source_missing = 1
+      return ok || ctx.dry ? filed.flatMap(f => f.evidence ? [f.evidence] : []) : []
     }],
   ]
   if (ctx.ledger) groups.push(['inspiration_page', () => answeredItemEvidence(ctx.db)])
