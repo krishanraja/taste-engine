@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/inspirationhouse
 product: Inspiration House (the taste ledger)
-as_of: 2026-11-29
+as_of: 2026-12-01
 head: 6be5686
 lifecycle: live
 production_url: none
@@ -22,10 +22,11 @@ The taste ledger. It turns what Krish saves and judges into a record of why he l
 
 Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture.
 
-## Where it is right now (as of 2026-11-29)
+## Where it is right now (as of 2026-12-01)
 
 <!-- north-star-state {"week_of":"2026-11-30","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"not measured yet; ladder pending its first reading"} --> **North Star number: U4, not measured.** Taste rules Krish has approved that the makers read: not measured yet, on the way to 40 by 22 February 2027. Measuring it comes first.
 
+- a new collect group reads Krish's amended growth engine words from Control Center's growth_engine_proposals. A change to wording or design is krish_action evidence (source engine_amend) in the engine's own venture; targeting changes, targeting No reasons and typed problems go to engine_incidents for the internal auditor. The evidence half is built and off until content-engine's taste_evidence_source_check lists engine_amend; a live dry run was not checked here (no database credentials in this environment). (2026-12-01)
 - the North Star is set, with its number and a ladder pending its first reading (Krish asked Claude to set it on 2026-11-29). (2026-11-29)
 - the North Star now names what it serves above it (the Serves line Krish approved on 2026-11-29), so the auditor's vision check can trace its number to the Ikigai or the priority ladder. (2026-11-29)
 - Rendered headers, the backstop and the package now name krishanraja/taste-engine (the meter key and repeats refs keep inspirationhouse, which content-engine and ai-harness read). The README maps every reader and writer in the fleet. The weekly run records proposals_open, proposals_oldest_open_days and days_since_last_decision. The workflow signal carve-out from rule 11 is written down and tested. A new collector reads the spoken rules Krish kept or reworded as Make Your Mind Up voice evidence, waiting on content-engine's source list. (2026-11-29)
@@ -46,8 +47,8 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-11-29): take the first reading so the ladder can be drawn.
+- Next (2026-12-01): propose the content-engine migration that adds engine_amend to taste_evidence_source_check, for Krish's yes, then read the next daily run's engine_amends counts.
 - Read the next failed `taste_weekly` run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - When a workflow passes `SUPABASE_PROJECT_REF` from a repository variable, drop the default in `src/config.ts` and the test's allowance.
 - Waiting on Krish: a North Star for this repository; `TASTE_REJECTIONS_CLOCK=on` for the rejections floor's daily run.
-- North Star check (2026-11-29): holds.
+- North Star check (2026-12-01): holds.
