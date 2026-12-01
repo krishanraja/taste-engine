@@ -73,7 +73,8 @@ export interface IncidentInsert {
   client_ref: string
   at: string
   stage: 'session'
-  his_words: string
+  /** His typed words, when there are any: an engine amendment's incident may carry none (src/collect/engineAmends.ts). */
+  his_words: string | null
   session_ref: string
   meta: Record<string, unknown>
 }
@@ -171,7 +172,7 @@ const INSERT_INCIDENTS = `insert into public.engine_incidents (client_ref, at, s
 
 /** Files incidents for the auditor. Without content-engine's engine_incidents it fails, so a report that is not taste
  *  is never stamped filed with nowhere to go. */
-async function fileIncidents(db: Db, rows: IncidentInsert[]): Promise<number> {
+export async function fileIncidents(db: Db, rows: IncidentInsert[]): Promise<number> {
   if (!rows.length) return 0
   const [reg] = await db.query<{ ok: boolean }>(`select to_regclass('public.engine_incidents') is not null as ok`)
   if (!reg?.ok) throw new Error('engine_incidents is missing: reports that are not taste have nowhere to go')

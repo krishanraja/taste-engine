@@ -53,7 +53,7 @@ export function byVenture(a: Venture, b: Venture): number {
 
 // The sources whose every row is one venture's. Every source is listed here or decided below, so a new source cannot
 // be written until someone says whose it is.
-type ConstantSource = Exclude<Source, 'session_report' | 'visibility_target' | 'feedback_hist'>
+type ConstantSource = Exclude<Source, 'session_report' | 'visibility_target' | 'feedback_hist' | 'engine_amend'>
 export const SOURCE_VENTURE = {
   // content-engine's taste files: Make Your Mind Up's content.
   learnings_json: MYMU, title_verdicts: MYMU, golden_examples: MYMU, rejected_lines: MYMU, style_references: MYMU,
@@ -74,18 +74,36 @@ export interface VentureFacts {
   agent?: unknown
   /** taste_reports.venture of the report (session_report rows): the map's, or the one the session named. */
   report?: Venture | null
+  /** growth_engine_proposals.engine_id of the proposal he amended (engine_amend rows). */
+  engine?: string | null
+}
+
+/**
+ * Whose taste an engine's words are, by the engine that wrote them (engine_amend rows, src/collect/engineAmends.ts):
+ * Control Center's growth_engines.engine_id, never its product_slug, whose spellings differ from venture_registry's
+ * (full-time against full_time). A specialist (the internal auditor, the strategist, the AI-answers engine) writes no
+ * venture's words, so it is not here: its amendments are held, never filed under a guess.
+ */
+export const ENGINE_VENTURE: Readonly<Record<string, Venture>> = {
+  'growth-mindmake': MINDMAKE,
+  'growth-makeyourmindup': MYMU,
+  'growth-heartside': 'heartside',
+  'growth-fulltime': 'full_time',
+  'growth-legibility': 'legibility',
 }
 
 /**
  * The venture of a row of this source. Null only for a session report that has none yet (an unmapped repository whose
- * session named no venture): such a report is held, never filed.
+ * session named no venture), or an engine amendment by an engine not in ENGINE_VENTURE: such a row is held, never filed.
  */
-export function ventureOf(source: Exclude<Source, 'session_report'>, facts?: VentureFacts): Venture
+export function ventureOf(source: Exclude<Source, 'session_report' | 'engine_amend'>, facts?: VentureFacts): Venture
 export function ventureOf(source: Source, facts?: VentureFacts): Venture | null
 export function ventureOf(source: Source, facts: VentureFacts = {}): Venture | null {
   switch (source) {
     // The report's own venture: its repository's in taste_venture_repositories, or the one its session named.
     case 'session_report': return facts.report ?? null
+    // The engine's own venture, by its engine id; a specialist or an engine not listed is held.
+    case 'engine_amend': return facts.engine && Object.hasOwn(ENGINE_VENTURE, facts.engine) ? ENGINE_VENTURE[facts.engine]! : null
     // A target is its product's; one with none is his own stage, Mindmake's (as Control Center reads it).
     case 'visibility_target': return facts.product ?? MINDMAKE
     // Nova's and Nell's feedback was on targets, contacts and guests: Mindmake's. Cleo's was on content.
