@@ -1,0 +1,3 @@
+Status: a new collect group reads Krish's amended growth engine words from Control Center's growth_engine_proposals. A change to wording or design is krish_action evidence (source engine_amend) in the engine's own venture; targeting changes, targeting No reasons and typed problems go to engine_incidents for the internal auditor. The evidence half is built and off until content-engine's taste_evidence_source_check lists engine_amend; a live dry run was not checked here (no database credentials in this environment).
+Next: propose the content-engine migration that adds engine_amend to taste_evidence_source_check, for Krish's yes, then read the next daily run's engine_amends counts.
+North Star check (2026-12-01): holds.

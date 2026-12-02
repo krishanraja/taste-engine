@@ -85,8 +85,8 @@ async function collect(ctx: Ctx, cfg: ReturnType<typeof loadConfig>): Promise<vo
       return ok || ctx.dry ? collectSpokenRules(ctx.db) : []
     }],
     // His amended engine words (src/collect/engineAmends.ts): wording and design changes are his action; targeting
-    // and problems go to the auditor's engine_incidents. Counts only in the log. The ledger refuses the source until
-    // content-engine's migration lists it, so until then a real run files the incidents and writes no evidence.
+    // and problems go to the auditor's engine_incidents. Counts only in the log. content-engine's check lists the
+    // source since 2026-12-02; if it ever does not, a real run files the incidents and writes no evidence.
     ['engine_amends', async () => {
       const { filed, result } = await collectEngineAmends(ctx.db)
       if (result.missing) { ctx.counts.engine_amends_table_missing = 1; return [] }
