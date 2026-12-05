@@ -14,6 +14,8 @@ import { classOfReport, incidentRefOf, REPORT_SORT_REV, type ReportClass } from 
  * - krish_words: his exact words, with where and when he typed them. Filed as krish_words evidence, so they can count
  *   toward a claim like anything else he said. A report of his words without where or when is refused (the database
  *   refuses it too) and never filed as his.
+ *   An excerpt he spoke on Control Center's voice orb and confirmed by tap arrives the same way (surface 'orb') and
+ *   counts the same (Ruling, Krish, 2026-12-04: spoken orb words he confirms count as his words).
  * - observation: everything else a session reports (a paraphrase, a summary, what it noticed, how a piece did). Filed
  *   as observation evidence: context the explainer can read, never counted toward a claim (AGENTS.md rule 4).
  *
