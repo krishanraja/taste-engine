@@ -22,17 +22,31 @@ import { countsAsSignal } from '../evidence.ts'
 export const CORRECTION_SOURCES = ['session_report', 'title_verdicts', 'learnings_json', 'rejected_lines', 'idea_triage'] as const
 
 /** One slug's evidence count in one venture and week, with the lane most of that evidence was filed in. */
-export interface SlugWeek { venture: Venture; attribute: string; week: string; evidence: number; lane?: string | null; kind?: string | null }
+export interface SlugWeek {
+  venture: Venture; attribute: string; week: string; evidence: number; lane?: string | null; kind?: string | null
+  /** When the latest of these corrections was given (UTC, to the millisecond). */
+  lastAt?: string | null
+}
 
-export const REPEATS_SQL = `
-  select e.venture, s.attribute, to_char(date_trunc('week', e.occurred_at at time zone 'UTC'), 'YYYY-MM-DD') as week,
-         count(distinct e.id)::int as evidence, mode() within group (order by e.lane) as lane, min(s.kind) as kind
-  from public.taste_signals s
-  join public.taste_evidence e on e.id = s.evidence_id
-  where s.superseded_at is null and s.origin = 'krish' and s.polarity = 'dislikes' and s.kind <> 'subject'
+/** The corrections REPEATS_SQL counts (aliases s for taste_signals, e for taste_evidence): $1 the sources, $2 and $3 the
+ *  week's bounds. Shared with src/publish/repeatStandards.ts, so a repeat's standards are read from the same evidence. */
+export const CORRECTION_FILTER = `s.superseded_at is null and s.origin = 'krish' and s.polarity = 'dislikes' and s.kind <> 'subject'
     and s.attribute not like '%.other' and e.withdrawn_at is null and ${countsAsSignal('e')} and e.venture is not null
     and e.source = any($1::text[])
-    and e.occurred_at >= $2::date and e.occurred_at < $3::date
+    and e.occurred_at >= $2::date and e.occurred_at < $3::date`
+
+/** When a moment was, as text that sorts by time: every row read in UTC to the millisecond, whatever the driver. */
+export const utcText = (col: string): string => `to_char(${col} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+
+// last_at is when the latest of the repeat's corrections was given: the repeat gate's runs before it are the ones that
+// had their chance (src/publish/repeatStandards.ts). It changes nothing the reading counts.
+export const REPEATS_SQL = `
+  select e.venture, s.attribute, to_char(date_trunc('week', e.occurred_at at time zone 'UTC'), 'YYYY-MM-DD') as week,
+         count(distinct e.id)::int as evidence, mode() within group (order by e.lane) as lane, min(s.kind) as kind,
+         ${utcText('max(e.occurred_at)')} as "lastAt"
+  from public.taste_signals s
+  join public.taste_evidence e on e.id = s.evidence_id
+  where ${CORRECTION_FILTER}
   group by 1, 2, 3`
 
 /** The Monday (UTC) of the ISO week that holds the day. */
@@ -42,7 +56,7 @@ export function mondayOf(day: Date): string {
   return d.toISOString().slice(0, 10)
 }
 
-const addDays = (iso: string, n: number): string => {
+export const addDays = (iso: string, n: number): string => {
   const d = new Date(`${iso}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
@@ -76,13 +90,28 @@ export async function repeatedCorrections(db: Db, now: Date): Promise<RepeatRead
   return readRepeats(rows.map(r => ({ ...r, evidence: Number(r.evidence) })), week)
 }
 
-/** The reading as flat run counts (content_engine_runs.counts holds numbers, booleans and strings only). */
-export function repeatCounts(r: RepeatReading): Record<string, number | string> {
+/**
+ * What content-engine's repeat gate did for a repeated slug before the repeat (src/publish/repeatStandards.ts reads
+ * its runs): `caught`, a run blocked or failed; `flagged_shipped`, a run flagged it and the correction still came;
+ * `passed_then_corrected`, a run passed and he corrected it anyway, so the check is wrong; `no_check`, no run.
+ */
+export const GATE_CLASSES = ['caught', 'flagged_shipped', 'passed_then_corrected', 'no_check'] as const
+export type GateClass = typeof GATE_CLASSES[number]
+export interface GateMeasure {
+  /** Each repeat's class, by "venture:slug". */
+  byKey: Record<string, GateClass>
+  counts: Record<GateClass, number>
+}
+
+/** The reading as flat run counts (content_engine_runs.counts holds numbers, booleans and strings only), with what the
+ *  repeat gate did before each repeat when its runs were read (src/publish/repeatStandards.ts): counts only. */
+export function repeatCounts(r: RepeatReading, gate: GateMeasure | null = null): Record<string, number | string> {
   return {
     repeated_corrections_week: r.week,
     repeated_corrections: r.total,
     ...Object.fromEntries(Object.entries(r.byVenture).map(([v, n]) => [`repeated_corrections_${v}`, n])),
     ...(r.slugs.length ? { repeated_correction_slugs: r.slugs.slice(0, 20).join(', ') } : {}),
+    ...(gate ? Object.fromEntries(GATE_CLASSES.map(c => [`repeat_gate_${c}`, gate.counts[c]])) : {}),
   }
 }
 
@@ -125,18 +154,20 @@ export function readingMarker(r: RepeatReading): HarnessEnvelope {
 }
 
 /** One envelope per repeated slug, then the week's reading marker last, so it arrives with or after every repeat.
- *  Each id is fixed by week (and venture and slug), so a resend is recorded once. Pure. */
-export function repeatEnvelopes(r: RepeatReading): HarnessEnvelope[] {
-  return [...repeatEnvelopesOnly(r), readingMarker(r)]
+ *  Each id is fixed by week (and venture and slug), so a resend is recorded once. When the repeat gate's runs were
+ *  read, each repeat's summary also says what the gate did before it, by its fixed class; the marker never changes. Pure. */
+export function repeatEnvelopes(r: RepeatReading, gate: GateMeasure | null = null): HarnessEnvelope[] {
+  return [...repeatEnvelopesOnly(r, gate), readingMarker(r)]
 }
 
-function repeatEnvelopesOnly(r: RepeatReading): HarnessEnvelope[] {
+function repeatEnvelopesOnly(r: RepeatReading, gate: GateMeasure | null): HarnessEnvelope[] {
   return r.repeats.map(x => ({
     event_id: `taste-ledger:${r.week}:${x.venture}:${x.attribute}`,
     occurred_at: `${r.week}T00:00:00Z`,
     surface: 'github-actions',
     kind: 'explicit_correction',
-    summary: `Krish gave the same correction (${x.attribute}) in ${x.evidence} pieces of evidence in the week of ${r.week} (venture ${x.venture}), counted by the taste ledger.`,
+    summary: `Krish gave the same correction (${x.attribute}) in ${x.evidence} pieces of evidence in the week of ${r.week} (venture ${x.venture}), counted by the taste ledger.`
+      + (gate?.byKey[`${x.venture}:${x.attribute}`] ? ` Repeat gate before it: ${gate.byKey[`${x.venture}:${x.attribute}`]}.` : ''),
     evidence_ref: `inspirationhouse:taste_signals:${r.week}:${x.venture}:${x.attribute}`,
     related_skill_or_rule: owningSkill(x.lane, x.kind),
     outcome: 'corrected', severity: 'medium', confidence: 'high',

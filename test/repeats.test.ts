@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readRepeats, repeatedCorrections, repeatCounts, mondayOf, REPEATS_SQL, CORRECTION_SOURCES, owningSkill, repeatEnvelopes, readingMarker, sendRepeats, DISPATCH_MAX, type SlugWeek } from '../src/publish/repeats.ts'
 import { githubApi, type GitHubApi } from '../src/publish/harness.ts'
 import type { Db } from '../src/db.ts'
+import { classifyRepeat, measureGate, GATE_RUNS_SQL, type GateRun } from '../src/publish/repeatStandards.ts'
 
 // Synthetic rows only: slugs from the public vocabulary, no words of his.
 const W = '2026-11-02'
@@ -111,5 +112,44 @@ describe('the envelopes for the harness ledger', () => {
     await expect(githubApi('o/r', 't', fetcher).dispatch!('harness-observations', { events: [] })).rejects.toThrow('HTTP 404')
     const ok = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch
     await expect(githubApi('o/r', 't', ok).dispatch!('harness-observations', { events: [] })).resolves.toBeUndefined()
+  })
+})
+
+describe('what the repeat gate did before each repeat', () => {
+  // Synthetic runs: one repeat per class, its latest correction at noon on the Wednesday.
+  const at = '2026-11-04T12:00:00.000Z'
+  const week: SlugWeek[] = ['a.one', 'b.two', 'c.three', 'd.four'].map(attribute => ({ venture: 'publication', attribute, week: W, evidence: 2, lastAt: at }))
+  const reading = readRepeats(week, W)
+  const run = (slug: string, verdict: string, ran_at: string, blocked = false): GateRun =>
+    ({ venture: 'publication', slug, mode: verdict === 'flagged' ? 'flag' : 'deterministic', verdict, blocked, ran_at })
+  const runs: GateRun[] = [
+    run('a.one', 'fail', '2026-11-03T09:00:00.000Z', true),
+    run('a.one', 'pass', '2026-11-03T10:00:00.000Z'),
+    run('b.two', 'flagged', '2026-11-04T11:59:59.999Z'),
+    run('c.three', 'pass', '2026-11-02T00:00:00.000Z'),
+    // After the repeat, or another venture's, or still pending: none of these had their chance.
+    run('d.four', 'fail', '2026-11-04T12:00:00.000Z', true),
+    { ...run('d.four', 'pass', '2026-11-03T00:00:00.000Z'), venture: 'heartside' },
+    run('d.four', 'pending', '2026-11-03T00:00:00.000Z'),
+  ]
+  it('classes each repeat: caught, flagged and shipped, passed then corrected, or no check', () => {
+    expect(reading.repeats.map(x => classifyRepeat(x, runs))).toEqual(['caught', 'flagged_shipped', 'passed_then_corrected', 'no_check'])
+    expect(classifyRepeat({ ...week[0]!, lastAt: null }, [run('a.one', 'pass', '2026-11-08T23:00:00.000Z')])).toBe('passed_then_corrected')
+  })
+  it('counts the classes into the run counts and names each in its envelope, leaving the marker and the number as they were', () => {
+    const gate = measureGate(reading, runs)
+    expect(gate.counts).toEqual({ caught: 1, flagged_shipped: 1, passed_then_corrected: 1, no_check: 1 })
+    expect(repeatCounts(reading, gate)).toEqual({ ...repeatCounts(reading), repeat_gate_caught: 1, repeat_gate_flagged_shipped: 1,
+      repeat_gate_passed_then_corrected: 1, repeat_gate_no_check: 1 })
+    const env = repeatEnvelopes(reading, gate)
+    const plain = repeatEnvelopes(reading)
+    expect(env[2]!.summary).toBe(`${plain[2]!.summary} Repeat gate before it: passed_then_corrected.`)
+    expect(env.map(e => e.event_id)).toEqual(plain.map(e => e.event_id))
+    expect(env[env.length - 1]).toEqual(readingMarker(reading))
+    expect(repeatCounts(reading).repeated_corrections).toBe(4)
+  })
+  it('reads when the latest correction came, and nothing else new, in the reading query', () => {
+    expect(REPEATS_SQL).toContain(`max(e.occurred_at) at time zone 'UTC'`)
+    expect(GATE_RUNS_SQL).toContain('from public.repeat_gate_runs')
   })
 })
