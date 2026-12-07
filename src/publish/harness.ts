@@ -1,97 +1,14 @@
-import type { Db } from '../db.ts'
 import { contentHash } from '../hash.ts'
-import { byVenture, ventureName, type Venture } from '../venture.ts'
 
-// Krish's approved taste rules reach the ai-harness voice and design skills by
-// pull request, never by a live read (Ruling, Krish, 2026-10-24: "Rules arrive
-// by PR"). The harness's judge panel blocked a live database read because rules
-// would change two shared skills without passing the harness's own review. So
-// this renders the approved form rules into one file per skill and proposes the
-// change as a pull request on ai-harness; nothing reaches a skill until he
-// merges it. Each skill reads only its own file, since a packaged skill cannot
-// read outside its directory, and the two files hold different lanes, so no
-// rule lives in both.
+// A set of rendered files proposed to another repository by one pull request, and the GitHub client that does it.
+// content-engine's rejection floor uses it (src/rejection/publish.ts), and the harness job uses the client to send
+// the weekly repeated-corrections reading to ai-harness (src/publish/repeats.ts).
 //
-// Each venture's rules are its own (AGENTS.md rule 10): a file holds one
-// section per venture, headed by the repositories that venture's taste is for
-// (content-engine's taste_venture_repositories), and a session applies only
-// its own venture's section. There is no shared section and no fallback to
-// another venture's rules.
-
-export const HARNESS_FILES: ReadonlyArray<{ path: string; skill: string; lanes: readonly string[] }> = [
-  { path: 'skills/krish-voice/references/approved-taste.md', skill: 'krish-voice', lanes: ['voice', 'strategy'] },
-  { path: 'skills/krish-design/references/approved-taste.md', skill: 'krish-design', lanes: ['production', 'visibility'] },
-]
-
-export const SYNC_BRANCH = 'taste/approved-rules'
-
-export interface ApprovedRule {
-  id: string; lane: string; layer: string | null; statement: string; means: string | null; decided_at: string
-  venture: Venture
-  /** He reworded it ('corrected'): the statement is his own words, and the engine's means no longer goes with it. */
-  reworded: boolean
-}
-
-// Form rules only: the view already excludes subject claims (the anti-echo rule). A reword's statement is his
-// decision_note (taste_profile_current), and its decision is 'corrected'.
-export const APPROVED_SQL = `
-  select id::text, lane, layer, statement, means, decided_at::text, (decision = 'corrected') as reworded, venture
-  from public.taste_profile_form
-  order by decided_at asc, id asc`
-
-/** Which repositories each venture's taste is for: the map the database fills reports from. */
-export const REPOSITORIES_SQL = `select repository, venture from public.taste_venture_repositories order by repository`
-
-/** The one rule a session follows to find its section. */
-export const VENTURE_RULE = 'Apply only the section for the venture your repository serves; a repository not listed reads none of these.'
-
-/**
- * The file one skill reads: a section per venture with an approved rule in the skill's lanes, Make Your Mind Up first
- * and then by slug, each headed by its name and its repositories. Pure and deterministic: the same approvals and the
- * same map always render the same bytes.
- */
-export function renderApproved(rules: ApprovedRule[], skill: string, lanes: readonly string[], repositories: Readonly<Record<Venture, readonly string[]>> = {}): string {
-  // In the order APPROVED_SQL reads them, whatever order they arrive in.
-  const mine = rules.filter(r => lanes.includes(r.lane))
-    .sort((a, b) => a.decided_at.localeCompare(b.decided_at) || a.id.localeCompare(b.id))
-  const last = mine.reduce<string | null>((m, r) => (m === null || r.decided_at > m ? r.decided_at : m), null)
-  const head = [
-    `# Approved taste rules for ${skill}`,
-    '',
-    'Krish approved or reworded each of these himself, on the board or in Control Center, from a claim the taste ledger',
-    '(`krishanraja/taste-engine`) built only from his own words and actions. Each names that claim (`taste_claims.id`).',
-    'They arrive here only by a pull request he merges.',
-    // ai-harness's judge panel (pull request 193) asked who asked for this path; these are his written asks.
-    'He asked for this path in writing: rules arrive by pull request (Ruling, Krish, 2026-10-24: "Rules arrive by PR"),',
-    'the taste ledger that reads and reports his taste across his repositories was built at his word (Krish, 2026-10-26:',
-    '"start the two-way build"), and it is keyed by venture (Krish, 2026-10-28: "The ledger is keyed by venture not repository").',
-    'They are about how a piece is made, never what it is about: apply them to form, never to choose a topic.',
-    "The skill's own truth, privacy and safety rules rank above them; when one conflicts, follow the skill and name the conflict.",
-    `Each venture's rules are its own. ${VENTURE_RULE}`,
-    '',
-    `Lanes: ${lanes.join(', ')}. Latest approval: ${last ? last.slice(0, 10) : 'none yet'}.`,
-    '',
-  ]
-  if (!mine.length) return [...head, 'No rules approved yet.', ''].join('\n')
-  const ventures = [...new Set(mine.map(r => r.venture))].sort(byVenture)
-  const body = ventures.flatMap(v => {
-    const repos = [...(repositories[v] ?? [])].sort()
-    return [
-      `## ${ventureName(v)}`,
-      '',
-      `Repositories: ${repos.length ? repos.join(', ') : 'none listed yet'}.`,
-      '',
-      ...mine.filter(r => r.venture === v).map(r => {
-        const layer = r.layer ? ` (${r.layer})` : ''
-        // A rule he reworded is his words alone: the engine's own "So:" line was written for the wording he replaced.
-        const means = !r.reworded && r.means?.trim() ? ` So: ${r.means.trim()}` : ''
-        return `- [${r.lane}${layer}, approved ${r.decided_at.slice(0, 10)}, claim ${r.id}] ${r.statement.trim()}${means}`
-      }),
-      '',
-    ]
-  })
-  return [...head, ...body].join('\n')
-}
+// Krish's approved taste rules are no longer proposed to ai-harness (Ruling, Krish, 2026-12-07: ai-harness #340, the
+// approved taste rules made public, is fine to close, now and in future). ai-harness is public, so merging one would
+// publish his rules word for word; sessions read them privately, live, through Control Center's get_approved_taste.
+// This supersedes "Rules arrive by PR" (Ruling, Krish, 2026-10-24) for ai-harness; test/harness.test.ts holds that
+// nothing in src opens that pull request again.
 
 export interface GitHubApi {
   /** The file's text and blob sha on a ref, or null when it does not exist there. */
@@ -109,53 +26,8 @@ export interface GitHubApi {
   dispatch?(eventType: string, payload: Record<string, unknown>): Promise<void>
 }
 
-export interface HarnessSyncResult {
-  rules: number
-  /** Files that differ from the default branch. */
-  changed: number
-  /** Files written to the sync branch this run: none when the open pull request already holds them. */
-  written: number
-  pull: number | null
-  /** A pull request he closed without merging that holds this same set, so none is opened again for it. */
-  declined: number | null
-}
-
 /** The line in a pull request's body that names the exact set of files it proposes. */
 export const hashLine = (hash: string): string => `Taste rules hash: ${hash}`
-
-/**
- * ai-harness's closeout check (scripts/closeout/check.mjs) asks every pull request that changes a file to update its
- * NOW.md, or to say why not with this line. The rules files change only by his approval, and NOW.md does not list them.
- */
-export const CLOSEOUT_LINE = 'Closeout: not needed, the approved taste rules are rendered from what Krish approved; NOW.md does not list them.'
-
-export function pullBody(hash: string): string {
-  return [
-    'The taste rules Krish approved, rendered per venture for the `krish-voice` and `krish-design` skills by the taste ledger (`krishanraja/taste-engine`, `engine harness`).',
-    '',
-    "Nothing reaches a skill until this is merged. This repository is public: each rule's wording, including any rewording in his own words, becomes public on merge.",
-    '',
-    'Closing this without merging declines this set: the same set is never proposed again, and a pull request opens only once the approved rules change.',
-    '',
-    CLOSEOUT_LINE,
-    '',
-    hashLine(hash),
-  ].join('\n')
-}
-
-export async function syncHarness(db: Db, gh: GitHubApi, write: boolean, base = 'main'): Promise<HarnessSyncResult> {
-  const rules = await db.query<ApprovedRule>(APPROVED_SQL)
-  const repositories: Record<Venture, string[]> = {}
-  for (const m of await db.query<{ repository: string; venture: Venture }>(REPOSITORIES_SQL)) {
-    (repositories[m.venture] ??= []).push(m.repository)
-  }
-  const wanted = HARNESS_FILES.map(f => ({ path: f.path, text: renderApproved(rules, f.skill, f.lanes, repositories), message: `Approved taste rules for ${f.skill}` }))
-  const r = await syncPull(gh, {
-    files: wanted, branch: SYNC_BRANCH, base, write,
-    title: 'Approved taste rules for the voice and design skills', body: pullBody,
-  })
-  return { rules: rules.length, ...r }
-}
 
 export interface PullFile { path: string; text: string; message: string }
 export interface PullSyncResult { changed: number; written: number; pull: number | null; declined: number | null }
@@ -164,7 +36,7 @@ export interface PullSyncResult { changed: number; written: number; pull: number
  * Propose a set of rendered files to a repository by one pull request, the way the harness rules arrive (Ruling,
  * Krish, 2026-10-24: "Rules arrive by PR"). Nothing changes on the default branch until he merges. An open pull
  * request already holding the set is left alone, and a set he closed without merging is never proposed again: its
- * hash is in the body. Used for ai-harness's skills and for content-engine's rejection floor (src/rejection/publish.ts).
+ * hash is in the body. Used for content-engine's rejection floor (src/rejection/publish.ts).
  */
 export async function syncPull(gh: GitHubApi, opts: {
   files: PullFile[]; branch: string; base: string; write: boolean; title: string; body: (hash: string) => string

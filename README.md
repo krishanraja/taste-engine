@@ -43,7 +43,6 @@ Krish, 2026-11-23).
 |---|---|
 | Any session, in any repository | `get_approved_taste` with the repository (and the venture, from a repository that serves several). Form rules only; empty means none yet |
 | content-engine | Reads approved claims while drafting and revising, never while judging |
-| ai-harness `krish-voice` and `krish-design` | `approved-taste.md` files, delivered by a pull request Krish merges (`pnpm engine harness`) |
 | Make Your Mind Up's makers | The production floor: `config/rejection-floor.json` in content-engine, from the Rejections engine |
 
 A rule exists only once Krish approves or rewords it. Nothing here decides for him.
@@ -65,7 +64,7 @@ saved ideas back on Sunday as cues, and counts his repeated corrections for ai-h
 |---|---|
 | Control Center | `report_to_taste_engine` files reports in; `get_approved_taste` serves approved rules; its clock (`api/_tasteClock.ts`) starts every run |
 | content-engine | `scripts/floor.py` reads the floor (`config/rejection-floor.json`); `_taste.ts` reads approved claims while drafting; `feedback_cues` carries cues to Sunday's plan; `engine_incidents` takes what is not taste |
-| ai-harness | `approved-taste.md` for `krish-voice` and `krish-design`, by pull request; `scripts/north-star.mjs` counts the repeats this engine sends |
+| ai-harness | `scripts/north-star.mjs` counts the repeats this engine sends; approved rules are not proposed there (Ruling, Krish, 2026-12-07: ai-harness #340, the approved taste rules made public, is fine to close, now and in future) |
 | internal-auditor | Reads the incidents through Control Center's `engine_failures` feed |
 | content-watcher | Its readings (`content_reads`) and machine stills tag the cards, with no download |
 | divergence-engine | Documented as taking the floor and cues as cliches (its `docs/WHEN-TO-USE.md`); not wired yet |

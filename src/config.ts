@@ -20,8 +20,9 @@ const Env = z.object({
   CONTENT_ENGINE_REF: z.string().default('main'),
   CONTENT_ENGINE_READ_TOKEN: z.string().optional(),
 
-  // The harness the approved taste rules are proposed to, by pull request
-  // (src/publish/harness.ts). The token needs contents and pull request write
+  // The harness the weekly repeated corrections are sent to, by a repository
+  // dispatch (src/publish/repeats.ts). Approved taste rules are no longer
+  // proposed there (src/publish/harness.ts). The dispatch needs contents write
   // on that one repository and nothing else.
   HARNESS_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default('krishanraja/ai-harness'),
   HARNESS_SYNC_TOKEN: z.string().optional(),
