@@ -26,6 +26,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 <!-- north-star-state {"week_of":"2026-11-30","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"not measured yet; ladder pending its first reading"} --> **North Star number: U4, not measured.** Taste rules Krish has approved that the makers read: not measured yet, on the way to 40 by 22 February 2027. Measuring it comes first.
 
+- the harness job links each repeated correction to the floor standards its evidence produced (else its craft layer, else none; approved or reworded standards only), upserts one row per repeat into content-engine's taste_repeat_checks, and classes what the repeat gate did before each repeat from repeat_gate_runs (caught, flagged_shipped, passed_then_corrected, no_check), as counts only. (2026-12-07)
 - the harness job no longer opens the taste/approved-rules pull request on ai-harness; it still sends the weekly repeated corrections there. (2026-12-07)
 - Recorded Krish's ruling that an excerpt he speaks on the voice orb and confirms by tap counts as his words; the collector already files such reports as krish_words, so only the docs and a code comment changed. (2026-12-05)
 - The ledger now accepts the source engine_amend (content-engine's taste_evidence_source_check lists it, applied live 2026-12-02), so the daily run files Krish's rewording of a growth engine's draft as krish_action evidence with no flag to turn on (Ruling, Krish, 2026-12-02). docs/HOW_IT_WORKS.md says so. (2026-12-02)
@@ -43,6 +44,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What changed recently
 
+- 2026-12-07 src/publish/repeatStandards.ts (new), src/publish/repeats.ts, src/cli.ts, test/repeatStandards.test.ts (new), test/repeats.test.ts, test/harness.test.ts, docs/HOW_IT_WORKS.md, README.md.
 - 2026-12-07 src/publish/harness.ts keeps only the shared pull request syncer the rejection floor uses; test/harness.test.ts fails if the ai-harness rules pull request comes back.
 - 2026-11-29 src/publish/harness.ts, src/rejection/render.ts, src/rejection/publish.ts, src/collect/gitTaste.ts, scripts/taste_backstop.py, package.json, AGENTS.md title, README.md, src/publish/propose.ts, src/cli.ts, src/log.ts, src/signal/vocab.ts, docs/HOW_IT_WORKS.md, src/collect/spokenRules.ts, src/evidence.ts, src/venture.ts, tests.
 - 2026-11-29 README.md, docs/HOW_IT_WORKS.md, src/collect/feedbackCues.ts, src/retro/retro.ts.
@@ -52,7 +54,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-07): HARNESS_SYNC_TOKEN can drop pull request write on ai-harness (contents write is enough for the dispatch); that is Krish's permission change.
+- Next (2026-12-07): apply content-engine's taste_repeat_checks and repeat_gate_runs migration, then run `pnpm engine harness --dry-run` against live data and check repeat_checks_table_missing and repeat_gate_runs_missing are absent.
 - Read the next failed `taste_weekly` run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - When a workflow passes `SUPABASE_PROJECT_REF` from a repository variable, drop the default in `src/config.ts` and the test's allowance.
 - Waiting on Krish: a North Star for this repository; `TASTE_REJECTIONS_CLOCK=on` for the rejections floor's daily run.
