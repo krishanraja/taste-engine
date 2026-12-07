@@ -30,6 +30,7 @@ import { propose, readThroughput, syncDecisions } from './publish/propose.ts'
 import { score } from './score/scoreboard.ts'
 import { githubApi } from './publish/harness.ts'
 import { repeatedCorrections, repeatCounts, repeatEnvelopes, sendRepeats } from './publish/repeats.ts'
+import { recordRepeatChecks } from './publish/repeatStandards.ts'
 import { recordRun, judgeRun, type RunStatus } from './runs.ts'
 import { runRejections } from './rejection/job.ts'
 import { due, proposeRetro, readPieces, retro as retroReport, sinceLast } from './retro/retro.ts'
@@ -433,13 +434,17 @@ async function harness(ctx: Ctx, cfg: ReturnType<typeof loadConfig>): Promise<{ 
   // The harness's North Star reading (src/publish/repeats.ts): read from the database alone, so it is counted even
   // when the pull request half cannot run.
   const reading = await repeatedCorrections(ctx.db, new Date())
-  Object.assign(ctx.counts, repeatCounts(reading))
+  // Each repeat linked to the floor standards its evidence produced, written to content-engine's taste_repeat_checks
+  // for its repeat gate (never on a dry run), and the gate's runs of the week classed (src/publish/repeatStandards.ts).
+  const checked = await recordRepeatChecks(ctx.db, reading, { write: !ctx.dry })
+  Object.assign(ctx.counts, repeatCounts(reading, checked.gate), checked.counts)
+  ctx.problems.push(...checked.problems)
   if (!cfg.HARNESS_SYNC_TOKEN) { ctx.problems.push('harness: HARNESS_SYNC_TOKEN not configured'); return finish(ctx, 0) }
   const gh = githubApi(cfg.HARNESS_REPO, cfg.HARNESS_SYNC_TOKEN)
   // Each repeat goes to the harness's own ledger, where its North Star and weekly proposer read it. Resending a week
   // is harmless: the event ids are fixed, and ai-harness records each once.
   // The week's reading marker goes last, also when there is no repeat, so a 0 there is a reading, not a silence.
-  const envelopes = repeatEnvelopes(reading)
+  const envelopes = repeatEnvelopes(reading, checked.gate)
   ctx.counts.repeat_envelopes_sent = 0
   ctx.counts.reading_marker_sent = false
   if (!ctx.dry) {

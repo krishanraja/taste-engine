@@ -64,7 +64,7 @@ saved ideas back on Sunday as cues, and counts his repeated corrections for ai-h
 |---|---|
 | Control Center | `report_to_taste_engine` files reports in; `get_approved_taste` serves approved rules; its clock (`api/_tasteClock.ts`) starts every run |
 | content-engine | `scripts/floor.py` reads the floor (`config/rejection-floor.json`); `_taste.ts` reads approved claims while drafting; `feedback_cues` carries cues to Sunday's plan; `engine_incidents` takes what is not taste |
-| ai-harness | `scripts/north-star.mjs` counts the repeats this engine sends; approved rules are not proposed there (Ruling, Krish, 2026-12-07: ai-harness #340, the approved taste rules made public, is fine to close, now and in future) |
+| ai-harness | `scripts/north-star.mjs` counts the repeats this engine sends, each summary naming what content-engine's repeat gate did before it (`caught`, `flagged_shipped`, `passed_then_corrected`, `no_check`), while each repeat's linked floor standards go to content-engine's `taste_repeat_checks` for that gate; approved rules are not proposed there (Ruling, Krish, 2026-12-07: ai-harness #340, the approved taste rules made public, is fine to close, now and in future) |
 | internal-auditor | Reads the incidents through Control Center's `engine_failures` feed |
 | content-watcher | Its readings (`content_reads`) and machine stills tag the cards, with no download |
 | divergence-engine | Documented as taking the floor and cues as cliches (its `docs/WHEN-TO-USE.md`); not wired yet |

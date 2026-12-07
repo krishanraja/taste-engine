@@ -4,6 +4,9 @@ import { describe, it, expect } from 'vitest'
 import * as harness from '../src/publish/harness.ts'
 import { syncPull, githubApi, hashLine, type GitHubApi, type PullFile } from '../src/publish/harness.ts'
 import { contentHash } from '../src/hash.ts'
+import { readOnly, type Db } from '../src/db.ts'
+import { readRepeats } from '../src/publish/repeats.ts'
+import { recordRepeatChecks, REPEAT_TABLES_SQL, EVIDENCE_STANDARDS_SQL, LAYER_STANDARDS_SQL, GATE_RUNS_SQL } from '../src/publish/repeatStandards.ts'
 
 // Synthetic files only. No real taste data is ever committed here.
 const BRANCH = 'synthetic/branch'
@@ -119,5 +122,73 @@ describe('githubApi', () => {
     expect(seen[0]!.url).toContain(encodeURIComponent(`owner:${BRANCH}`))
     await gh.updatePull(3, 'new body')
     expect(seen[1]).toMatchObject({ method: 'PATCH', url: 'https://api.github.com/repos/owner/repo/pulls/3', body: JSON.stringify({ body: 'new body' }) })
+  })
+})
+
+describe('the harness job writes one repeat check per repeat for content-engine\'s repeat gate', () => {
+  // A synthetic database: one repeat traced to a standard, one with nothing on the floor. No words of his.
+  const W = '2026-11-02'
+  const reading = readRepeats([
+    { venture: 'publication', attribute: 'opening.plain_declarative', week: W, evidence: 2, lastAt: '2026-11-05T00:00:00.000Z' },
+    { venture: 'publication', attribute: 'tone.no_hype', week: W, evidence: 2, lastAt: '2026-11-05T00:00:00.000Z' },
+  ], W)
+  function fakeDb(tables: { checks: boolean; runs: boolean }, opts: { written?: number } = {}) {
+    const writes: Array<{ sql: string; params: unknown[] }> = []
+    const db = {
+      query: async (sql: string, params: unknown[] = [], o?: { write?: boolean }) => {
+        if (o?.write) { writes.push({ sql, params }); return [{ n: opts.written ?? (JSON.parse(String(params[0])) as unknown[]).length }] }
+        if (sql === REPEAT_TABLES_SQL) return [tables]
+        if (sql === EVIDENCE_STANDARDS_SQL) return [{ venture: 'publication', attribute: 'opening.plain_declarative', standard_id: 's-1', layer: 'opening', standing: 'approved', how_to_check: 'synthetic check' }]
+        if (sql === LAYER_STANDARDS_SQL) return []
+        if (sql === GATE_RUNS_SQL) return [{ venture: 'publication', slug: 'tone.no_hype', mode: 'deterministic', verdict: 'pass', blocked: false, ran_at: '2026-11-03T00:00:00.000Z' }]
+        throw new Error(`unexpected query: ${sql.slice(0, 40)}`)
+      },
+      close: async () => {},
+    } as unknown as Db
+    return { db, writes }
+  }
+
+  it('upserts each repeat on (venture, slug, week_start) and counts how each was linked and what the gate did', async () => {
+    const { db, writes } = fakeDb({ checks: true, runs: true })
+    const r = await recordRepeatChecks(db, reading, { write: true })
+    expect(r.problems).toEqual([])
+    expect(r.counts).toEqual({ repeat_checks_written: 2, repeat_checks_linked_evidence: 1, repeat_checks_linked_layer: 0, repeat_checks_linked_none: 1 })
+    expect(writes).toHaveLength(1)
+    expect(writes[0]!.sql).toContain('on conflict (venture, slug, week_start) do update')
+    expect(JSON.parse(String(writes[0]!.params[0]))).toEqual([
+      { venture: 'publication', slug: 'opening.plain_declarative', week_start: W, evidence_count: 2, standard_ids: ['s-1'], linked_by: 'evidence', how_to_check: 'synthetic check' },
+      { venture: 'publication', slug: 'tone.no_hype', week_start: W, evidence_count: 2, standard_ids: [], linked_by: 'none', how_to_check: null },
+    ])
+    expect(r.gate?.byKey).toEqual({ 'publication:opening.plain_declarative': 'no_check', 'publication:tone.no_hype': 'passed_then_corrected' })
+  })
+  it('writes nothing on a dry run, and still counts the links and the gate', async () => {
+    const { db, writes } = fakeDb({ checks: true, runs: true })
+    const r = await recordRepeatChecks(readOnly(db), reading, { write: false })
+    expect(writes).toEqual([])
+    expect(r.problems).toEqual([])
+    expect(r.counts).toMatchObject({ repeat_checks_written: 0, repeat_checks_linked_evidence: 1, repeat_checks_linked_none: 1 })
+    expect(r.gate?.counts.passed_then_corrected).toBe(1)
+  })
+  it('fails a real run, writing nothing, when content-engine has not made the tables, and a dry run only counts it', async () => {
+    const real = fakeDb({ checks: false, runs: false })
+    const r = await recordRepeatChecks(real.db, reading, { write: true })
+    expect(real.writes).toEqual([])
+    expect(r.gate).toBeNull()
+    expect(r.problems).toEqual([
+      "harness: taste_repeat_checks is missing: apply content-engine's repeat checks migration",
+      "harness: repeat_gate_runs is missing: apply content-engine's repeat checks migration",
+    ])
+    expect(r.counts.repeat_checks_linked_evidence).toBe(1)
+    const empty = await recordRepeatChecks(fakeDb({ checks: false, runs: true }).db, readRepeats([], W), { write: true })
+    expect(empty.problems).toHaveLength(1)
+    const dry = await recordRepeatChecks(fakeDb({ checks: false, runs: false }).db, reading, { write: false })
+    expect(dry.problems).toEqual([])
+    expect(dry.counts).toMatchObject({ repeat_checks_table_missing: 1, repeat_gate_runs_missing: 1 })
+  })
+  it('fails the run when fewer rows were written than repeats, or a read breaks', async () => {
+    const short = await recordRepeatChecks(fakeDb({ checks: true, runs: true }, { written: 1 }).db, reading, { write: true })
+    expect(short.problems).toEqual(['harness: 1 repeat check(s) not written'])
+    const broken = { query: async () => { throw new TypeError('synthetic') }, close: async () => {} } as unknown as Db
+    expect((await recordRepeatChecks(broken, reading, { write: true })).problems).toEqual(['harness: repeat check tables unread (TypeError)'])
   })
 })

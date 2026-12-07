@@ -1,0 +1,4 @@
+Status: the harness job links each repeated correction to the floor standards its evidence produced (else its craft layer, else none; approved or reworded standards only), upserts one row per repeat into content-engine's taste_repeat_checks, and classes what the repeat gate did before each repeat from repeat_gate_runs (caught, flagged_shipped, passed_then_corrected, no_check), as counts only.
+Changed: src/publish/repeatStandards.ts (new), src/publish/repeats.ts, src/cli.ts, test/repeatStandards.test.ts (new), test/repeats.test.ts, test/harness.test.ts, docs/HOW_IT_WORKS.md, README.md.
+Next: apply content-engine's taste_repeat_checks and repeat_gate_runs migration, then run `pnpm engine harness --dry-run` against live data and check repeat_checks_table_missing and repeat_gate_runs_missing are absent.
+North Star check (2026-12-07): holds.
