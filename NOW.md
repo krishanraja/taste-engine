@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/inspirationhouse
 product: Inspiration House (the taste ledger)
-as_of: 2026-12-05
+as_of: 2026-12-07
 head: 6be5686
 lifecycle: live
 production_url: none
@@ -22,10 +22,11 @@ The taste ledger. It turns what Krish saves and judges into a record of why he l
 
 Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture.
 
-## Where it is right now (as of 2026-12-05)
+## Where it is right now (as of 2026-12-07)
 
 <!-- north-star-state {"week_of":"2026-11-30","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"not measured yet; ladder pending its first reading"} --> **North Star number: U4, not measured.** Taste rules Krish has approved that the makers read: not measured yet, on the way to 40 by 22 February 2027. Measuring it comes first.
 
+- the harness job no longer opens the taste/approved-rules pull request on ai-harness; it still sends the weekly repeated corrections there. (2026-12-07)
 - Recorded Krish's ruling that an excerpt he speaks on the voice orb and confirms by tap counts as his words; the collector already files such reports as krish_words, so only the docs and a code comment changed. (2026-12-05)
 - The ledger now accepts the source engine_amend (content-engine's taste_evidence_source_check lists it, applied live 2026-12-02), so the daily run files Krish's rewording of a growth engine's draft as krish_action evidence with no flag to turn on (Ruling, Krish, 2026-12-02). docs/HOW_IT_WORKS.md says so. (2026-12-02)
 - a new collect group reads Krish's amended growth engine words from Control Center's growth_engine_proposals. A change to wording or design is krish_action evidence (source engine_amend) in the engine's own venture; targeting changes, targeting No reasons and typed problems go to engine_incidents for the internal auditor. The evidence half is built and off until content-engine's taste_evidence_source_check lists engine_amend; a live dry run was not checked here (no database credentials in this environment). (2026-12-01)
@@ -42,6 +43,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What changed recently
 
+- 2026-12-07 src/publish/harness.ts keeps only the shared pull request syncer the rejection floor uses; test/harness.test.ts fails if the ai-harness rules pull request comes back.
 - 2026-11-29 src/publish/harness.ts, src/rejection/render.ts, src/rejection/publish.ts, src/collect/gitTaste.ts, scripts/taste_backstop.py, package.json, AGENTS.md title, README.md, src/publish/propose.ts, src/cli.ts, src/log.ts, src/signal/vocab.ts, docs/HOW_IT_WORKS.md, src/collect/spokenRules.ts, src/evidence.ts, src/venture.ts, tests.
 - 2026-11-29 README.md, docs/HOW_IT_WORKS.md, src/collect/feedbackCues.ts, src/retro/retro.ts.
 - 2026-11-26 Krish asked that the ledger hold only taste and that anything else go to the internal auditor; session reports are now sorted on arrival and the docs were cut to what a reader needs.
@@ -50,8 +52,8 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-05): Read the first orb report through the reports stage once he uses the orb's taste lane (0 orb reports as of 2026-12-04).
+- Next (2026-12-07): HARNESS_SYNC_TOKEN can drop pull request write on ai-harness (contents write is enough for the dispatch); that is Krish's permission change.
 - Read the next failed `taste_weekly` run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - When a workflow passes `SUPABASE_PROJECT_REF` from a repository variable, drop the default in `src/config.ts` and the test's allowance.
 - Waiting on Krish: a North Star for this repository; `TASTE_REJECTIONS_CLOCK=on` for the rejections floor's daily run.
-- North Star check (2026-12-05): holds.
+- North Star check (2026-12-07): holds.
