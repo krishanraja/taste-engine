@@ -89,7 +89,7 @@ export function repeatCounts(r: RepeatReading): Record<string, number | string> 
 // Each repeat goes to ai-harness's observation ledger, so the harness counts it toward its North Star and its weekly
 // proposer (scripts/propose.mjs) can turn it into a change to the skill that owns it. It goes as one redacted envelope
 // per repeated slug, by a repository_dispatch of type harness-observations (ai-harness scripts/intake-observations.mjs).
-// The skill is the one that reads this lane's approved rules (HARNESS_FILES in ./harness.ts): voice and strategy are
+// The skill is the one that owns this lane: voice and strategy are
 // krish-voice's, production and visibility krish-design's, and how he wants the system to work with him is
 // krish-principles'. The envelope carries the slug, the venture and the counts: never his words.
 

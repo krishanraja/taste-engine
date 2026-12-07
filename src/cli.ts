@@ -28,7 +28,7 @@ import { distil } from './distil/claims.ts'
 import { capSkips, readChainCap } from './chainCap.ts'
 import { propose, readThroughput, syncDecisions } from './publish/propose.ts'
 import { score } from './score/scoreboard.ts'
-import { githubApi, syncHarness } from './publish/harness.ts'
+import { githubApi } from './publish/harness.ts'
 import { repeatedCorrections, repeatCounts, repeatEnvelopes, sendRepeats } from './publish/repeats.ts'
 import { recordRun, judgeRun, type RunStatus } from './runs.ts'
 import { runRejections } from './rejection/job.ts'
@@ -426,7 +426,8 @@ async function cards(ctx: Ctx, cfg: ReturnType<typeof loadConfig>): Promise<{ st
   return finish(ctx, linked + (t ? t.tagged + t.failed + t.rehead + t.waitingForReading : 0))
 }
 
-// Propose the approved form rules to the ai-harness voice and design skills, by pull request.
+// Send the week's repeated corrections to ai-harness's ledger, where its North Star reads them. It no longer proposes
+// the approved taste rules to ai-harness by pull request (Ruling, Krish, 2026-12-07; src/publish/harness.ts).
 async function harness(ctx: Ctx, cfg: ReturnType<typeof loadConfig>): Promise<{ status: RunStatus; reason: string | null }> {
   if (!ctx.ledger) { ctx.problems.push('taste ledger tables are missing: apply the taste_ledger migration'); return finish(ctx, 0) }
   // The harness's North Star reading (src/publish/repeats.ts): read from the database alone, so it is counted even
@@ -448,9 +449,6 @@ async function harness(ctx: Ctx, cfg: ReturnType<typeof loadConfig>): Promise<{ 
       ctx.counts.reading_marker_sent = true
     } catch (e) { ctx.problems.push(`harness: repeats not sent to the harness ledger: ${(e as Error).message}`) }
   }
-  const r = await syncHarness(ctx.db, gh, !ctx.dry)
-  Object.assign(ctx.counts, { approved_rules: r.rules, files_changed: r.changed, files_written: r.written,
-    ...(r.pull ? { pull: r.pull } : {}), ...(r.declined ? { declined_pull: r.declined } : {}) })
   return finish(ctx, 1)
 }
 

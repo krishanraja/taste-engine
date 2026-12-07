@@ -1,5 +1,6 @@
 name: taste-harness
-# Propose Krish's approved taste rules to the ai-harness voice and design skills, by pull request.
+# Send the week's repeated corrections to ai-harness's ledger, where its North Star reads them. It no longer proposes
+# Krish's approved taste rules to ai-harness by pull request (Ruling, Krish, 2026-12-07; src/publish/harness.ts).
 # What really runs it: Control Center's clock (control-center api/_tasteClock.ts, Ruling, Krish, 2026-10-24)
 # dispatches this workflow every day at 05:47 UTC, after taste-daily. The schedule below stays as the record of
 # that time but is skipped while TASTE_ENABLED is unset, which it is; the clock's dispatch passes `clock: true`,
@@ -11,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Read only, open no pull request
+        description: Read only, send nothing
         type: boolean
         default: true
       clock:
@@ -41,5 +42,5 @@ jobs:
       - run: pnpm -s engine harness ${{ github.event_name == 'schedule' && '--cron' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.clock) && '--clock' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          # Contents and pull request write on krishanraja/ai-harness only.
+          # Contents write on krishanraja/ai-harness only, for the repository dispatch.
           HARNESS_SYNC_TOKEN: ${{ secrets.HARNESS_SYNC_TOKEN }}
