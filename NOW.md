@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/inspirationhouse
 product: Inspiration House (the taste ledger)
-as_of: 2026-12-07
+as_of: 2026-12-19
 head: 6be5686
 lifecycle: live
 production_url: none
@@ -22,10 +22,11 @@ The taste ledger. It turns what Krish saves and judges into a record of why he l
 
 Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture.
 
-## Where it is right now (as of 2026-12-07)
+## Where it is right now (as of 2026-12-19)
 
 <!-- north-star-state {"week_of":"2026-11-30","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"not measured yet; ladder pending its first reading"} --> **North Star number: U4, not measured.** Taste rules Krish has approved that the makers read: not measured yet, on the way to 40 by 22 February 2027. Measuring it comes first.
 
+- taste-weekly had not finished since 28 Nov: Control Center's clock dispatched it on 5, 12 and 19 Dec and each run was cancelled at the job's 15-minute limit (its run time had grown from 2 to 14 minutes with the whys it reads), so no claims, proposals or week score were written and its model calls were never metered. The limit is now 60 minutes and distil logs one counts-only line per venture. taste-harness's log now shows its repeat counts and reading marker (they were dropped by src/log.ts, so a green run proved nothing; ai-harness did receive each day's dispatch). taste-daily writes when there is input. taste-rejections reports ok every day, but the floor pull request it keeps updating, content-engine #1124 (open since 8 Dec), fails content-engine's check:floor-groups with 201 standards in no group in config/floor-groups.json, so the floor has not reached content-engine since the merge of #1121 on 7 Dec. Branch claude/false-green-sweep, not pushed. (2026-12-19)
 - the harness job links each repeated correction to the floor standards its evidence produced (else its craft layer, else none; approved or reworded standards only), upserts one row per repeat into content-engine's taste_repeat_checks, and classes what the repeat gate did before each repeat from repeat_gate_runs (caught, flagged_shipped, passed_then_corrected, no_check), as counts only. (2026-12-07)
 - the harness job no longer opens the taste/approved-rules pull request on ai-harness; it still sends the weekly repeated corrections there. (2026-12-07)
 - Recorded Krish's ruling that an excerpt he speaks on the voice orb and confirms by tap counts as his words; the collector already files such reports as krish_words, so only the docs and a code comment changed. (2026-12-05)
@@ -54,8 +55,8 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-07): apply content-engine's taste_repeat_checks and repeat_gate_runs migration, then run `pnpm engine harness --dry-run` against live data and check repeat_checks_table_missing and repeat_gate_runs_missing are absent.
+- Next (2026-12-19): in content-engine, find why the job that groups the week's new floor standards into config/floor-groups.json (last commit 5 Dec) stopped, so #1124 can pass check:floor-groups and merge; then confirm the 26 Dec weekly run ends with a `"job":"taste_weekly","status":"ok"` line.
 - Read the next failed `taste_weekly` run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - When a workflow passes `SUPABASE_PROJECT_REF` from a repository variable, drop the default in `src/config.ts` and the test's allowance.
 - Waiting on Krish: a North Star for this repository; `TASTE_REJECTIONS_CLOCK=on` for the rejections floor's daily run.
-- North Star check (2026-12-07): holds.
+- North Star check (2026-12-19): holds.
