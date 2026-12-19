@@ -25,7 +25,10 @@ jobs:
     # TASTE_ENABLED to true after the migration and secrets are in place.
     if: github.event_name != 'schedule' || vars.TASTE_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Distil asks the model once per venture, in turn, for up to 32000 tokens each, and a cut-off part is asked again
+    # as two halves. The run grew from 2 to 14 minutes between 24 Oct and 28 Nov 2026 as the whys grew, then ran into
+    # the old 15-minute limit on 5, 12 and 19 Dec: cancelled before the run was recorded or its model calls metered.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

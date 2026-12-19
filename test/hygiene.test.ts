@@ -27,6 +27,16 @@ describe('public logs', () => {
     expect(safeFields({ venture_mismatch: 0, reports_unassigned: 2, venture_name: 'leak' })).toEqual({ venture_mismatch: 0, reports_unassigned: 2 })
   })
 
+  it('keeps the harness job\'s repeat counts and its reading marker, and never a slug list', () => {
+    expect(safeFields({
+      repeated_corrections: 3, repeated_corrections_publication: 2, repeat_checks_written: 3, repeat_gate_caught: 1,
+      repeat_envelopes_sent: 3, reading_marker_sent: true, clock: 'control-center', repeated_correction_slugs: 'a, b',
+    })).toEqual({
+      repeated_corrections: 3, repeated_corrections_publication: 2, repeat_checks_written: 3, repeat_gate_caught: 1,
+      repeat_envelopes_sent: 3, reading_marker_sent: true, clock: 'control-center',
+    })
+  })
+
   it('keeps the linking counts, and never a link or his note', () => {
     expect(safeFields({ requests_linked: 2, slides_folded: 4, notes_kept: 1, waiting_for_reading: 1, url: 'https://example.org/p/1', note: 'his words' }))
       .toEqual({ requests_linked: 2, slides_folded: 4, notes_kept: 1, waiting_for_reading: 1 })

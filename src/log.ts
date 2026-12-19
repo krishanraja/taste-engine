@@ -10,6 +10,8 @@ const ALLOWED = new Set([
   'requests_linked', 'slides_folded', 'notes_kept', 'waiting_for_reading',
   // How the weekly proposals are moving (src/publish/propose.ts, throughputOf).
   'proposals_open', 'proposals_oldest_open_days', 'days_since_last_decision',
+  // Whether the harness job sent the week's reading, and which clock started a run (a fixed name, 'control-center').
+  'reading_marker_sent', 'clock',
 ])
 
 export function safeFields(fields: Record<string, unknown>): Record<string, unknown> {
@@ -17,7 +19,9 @@ export function safeFields(fields: Record<string, unknown>): Record<string, unkn
   for (const [k, v] of Object.entries(fields)) {
     // Per-source and per-stage counters are numbers, so they are safe by shape.
     // venture_mismatch is the proof a dry run gives that the code and the backfill agree, so a dry run's log shows it.
-    const counter = /^(seen|new|items|explain|distil|score|evidence|cues|signals|rejections|reports|venture|meter|retro)_[a-z_]+$/.test(k) && typeof v === 'number'
+    // The harness job's repeat counters (src/publish/repeats.ts, repeatStandards.ts) were dropped here until 2026-12-19,
+    // so its log said status ok and nothing else: whether it read, wrote or sent anything could not be told from it.
+    const counter = /^(seen|new|items|explain|distil|score|evidence|cues|signals|rejections|reports|venture|meter|retro|repeat|repeated)_[a-z_]+$/.test(k) && typeof v === 'number'
     if (!ALLOWED.has(k) && !counter) continue
     if (typeof v === 'number' || typeof v === 'boolean') out[k] = v
     else if (typeof v === 'string') out[k] = v.length <= 80 ? v : `${v.slice(0, 77)}...`
