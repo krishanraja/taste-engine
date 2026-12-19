@@ -4,6 +4,7 @@ import { contentHash } from '../hash.ts'
 import type { Llm } from '../llm.ts'
 import { byVenture, ventureName, type Venture } from '../venture.ts'
 import { countsAsSignal } from '../evidence.ts'
+import { log } from '../log.ts'
 
 // Group the whys into claims about Krish's taste. The model proposes the
 // grouping and the wording; code checks every citation, and the database
@@ -143,6 +144,7 @@ export async function distil(db: Db, llm: Llm, runId: string, write = true): Pro
      where e.occurred_at > now() - interval '365 days' and e.withdrawn_at is null and ${countsAsSignal('e')}`,
   )).map(v => v.venture).sort(byVenture)
   for (const venture of ventures) {
+    const began = Date.now()
     const whys = await db.query<WhyRow>(WHYS_SQL, [venture])
     result.whys += whys.length
     if (new Set(whys.map(w => w.evidence_id)).size < 3) { result.skipped++; continue }
@@ -197,6 +199,9 @@ export async function distil(db: Db, llm: Llm, runId: string, write = true): Pro
     const resolved = [...drafted.values()]
     result.resolved += resolved.length
     if (write) result.written += await writeClaims(db, venture, resolved, runId)
+    // One line a venture, counts only, so a run stopped part way (the weekly job was cancelled at its time limit on 5,
+    // 12 and 19 Dec 2026 with nothing in its log) shows how far it got and how long each venture took.
+    log({ stage: 'distil', distil_whys: whys.length, distil_calls: result.calls, distil_splits: result.splits, ms: Date.now() - began })
   }
   return result
 }
