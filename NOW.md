@@ -1,62 +1,62 @@
 ---
-repo: krishanraja/inspirationhouse
-product: Inspiration House (the taste ledger)
-as_of: 2026-12-19
+repo: krishanraja/taste-engine
+product: taste-engine (the taste ledger)
+as_of: 2026-12-21
 head: 6be5686
 lifecycle: live
 production_url: none
-state_doc: README.md
-history_log: now-notes/
+state_doc: NOW.md
+history_log: docs/history/LOG.md
 truth_files: [docs/NORTH_STAR.md, README.md, AGENTS.md]
 authority_order: [docs/NORTH_STAR.md, AGENTS.md, README.md]
 steward: https://github.com/krishanraja/ai-harness/blob/main/docs/steward/RUNBOOK.md
 ---
 
-# inspirationhouse: where it is right now
+# taste-engine: where it is right now
 
 ## What it is
 
-The taste ledger. It turns what Krish saves and judges into a record of why he likes it, asks him to confirm the patterns, and gives the confirmed rules to the systems that write and produce for him (content-engine, ai-harness's `krish-voice` and `krish-design`, and every session through Control Center's `get_approved_taste`). Headless: it runs on GitHub Actions and keeps its state in the Mindmaker OS database. `README.md` has the stages; `AGENTS.md` has the rules.
+The taste ledger (called Inspiration House, `inspirationhouse`, until its rename). It turns what Krish saves and judges into a record of why he likes it, asks him to confirm the patterns, and gives the confirmed rules to the systems that write and produce for him (content-engine while drafting, and every session through Control Center's `get_approved_taste`). Headless: it runs on GitHub Actions and keeps its state in the Mindmaker OS database. `README.md` has how to post and read; `AGENTS.md` has the rules.
 
 ## Who it is for and why it matters for Mindmake
 
-Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture.
+Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture. An unanswered proposal helps nobody, so the lever here is his decision.
 
-## Where it is right now (as of 2026-12-19)
+## Where it is right now (as of 2026-12-21)
 
-<!-- north-star-state {"week_of":"2026-11-30","week_target":null,"current":null,"current_as_of":null,"current_source":null,"urgency":4,"urgency_reason":"not measured yet; ladder pending its first reading"} --> **North Star number: U4, not measured.** Taste rules Krish has approved that the makers read: not measured yet, on the way to 40 by 22 February 2027. Measuring it comes first.
+<!-- north-star-state {"week_of":"2026-12-21","week_target":null,"current":50,"current_as_of":"2026-12-21","current_source":"content-engine mindmake_studio_learning_proposals, status approved or corrected, decided_by Krish, venture publication, cumulative (read-only query, 2026-12-21)","urgency":5,"urgency_reason":"no movement for 27 days (last decision 2026-11-24); the count of 50 is 48 rejection floor groups and 2 taste rules"} --> **North Star number: U5, stalled.** Taste rules Krish has approved that the makers read: 50 by the source as written, against 40 by 22 February 2027, but 48 of those are groups of rejection standards and 2 are taste rules. Two older rules filed without a venture bring what `get_approved_taste` serves to 4. Krish last decided one on 24 November 2026, five days before the target was set. The next decision is the only thing that moves it.
 
-- taste-weekly had not finished since 28 Nov: Control Center's clock dispatched it on 5, 12 and 19 Dec and each run was cancelled at the job's 15-minute limit (its run time had grown from 2 to 14 minutes with the whys it reads), so no claims, proposals or week score were written and its model calls were never metered. The limit is now 60 minutes and distil logs one counts-only line per venture. taste-harness's log now shows its repeat counts and reading marker (they were dropped by src/log.ts, so a green run proved nothing; ai-harness did receive each day's dispatch). taste-daily writes when there is input. taste-rejections reports ok every day, but the floor pull request it keeps updating, content-engine #1124 (open since 8 Dec), fails content-engine's check:floor-groups with 201 standards in no group in config/floor-groups.json, so the floor has not reached content-engine since the merge of #1121 on 7 Dec. Branch claude/false-green-sweep, not pushed. (2026-12-19)
-- the harness job links each repeated correction to the floor standards its evidence produced (else its craft layer, else none; approved or reworded standards only), upserts one row per repeat into content-engine's taste_repeat_checks, and classes what the repeat gate did before each repeat from repeat_gate_runs (caught, flagged_shipped, passed_then_corrected, no_check), as counts only. (2026-12-07)
-- the harness job no longer opens the taste/approved-rules pull request on ai-harness; it still sends the weekly repeated corrections there. (2026-12-07)
-- Recorded Krish's ruling that an excerpt he speaks on the voice orb and confirms by tap counts as his words; the collector already files such reports as krish_words, so only the docs and a code comment changed. (2026-12-05)
-- The ledger now accepts the source engine_amend (content-engine's taste_evidence_source_check lists it, applied live 2026-12-02), so the daily run files Krish's rewording of a growth engine's draft as krish_action evidence with no flag to turn on (Ruling, Krish, 2026-12-02). docs/HOW_IT_WORKS.md says so. (2026-12-02)
-- a new collect group reads Krish's amended growth engine words from Control Center's growth_engine_proposals. A change to wording or design is krish_action evidence (source engine_amend) in the engine's own venture; targeting changes, targeting No reasons and typed problems go to engine_incidents for the internal auditor. The evidence half is built and off until content-engine's taste_evidence_source_check lists engine_amend; a live dry run was not checked here (no database credentials in this environment). (2026-12-01)
-- a new collect group reads Krish's amended growth engine words from Control Center's growth_engine_proposals. A change to wording or design is krish_action evidence (source engine_amend) in the engine's own venture; targeting changes, targeting No reasons and typed problems go to engine_incidents for the internal auditor. The evidence half is built and off until content-engine's taste_evidence_source_check lists engine_amend; a live dry run was not checked here (no database credentials in this environment). (2026-12-01)
-- the North Star is set, with its number and a ladder pending its first reading (Krish asked Claude to set it on 2026-11-29). (2026-11-29)
-- the North Star now names what it serves above it (the Serves line Krish approved on 2026-11-29), so the auditor's vision check can trace its number to the Ikigai or the priority ladder. (2026-11-29)
-- Rendered headers, the backstop and the package now name krishanraja/taste-engine (the meter key and repeats refs keep inspirationhouse, which content-engine and ai-harness read). The README maps every reader and writer in the fleet. The weekly run records proposals_open, proposals_oldest_open_days and days_since_last_decision. The workflow signal carve-out from rule 11 is written down and tested. A new collector reads the spoken rules Krish kept or reworded as Make Your Mind Up voice evidence, waiting on content-engine's source list. (2026-11-29)
-- Documentation checked against the code. The README now opens as taste-engine, says its place in the second brain and names its former name; the README and HOW_IT_WORKS.md list the `taste_retro` run beside the other five; the spoken rules collector is written down as built and off until Krish approves content-engine's source migration; decorative divider comments are gone from two source files. Every relative link resolves; every backticked path resolves in this repository or the sibling repository it names. (2026-11-29)
-- Only taste enters the ledger. Every report a session sends through `report_to_taste_engine` is sorted by fixed rules (`src/collect/reportSort.ts`): one about how a session, engine or pipeline behaved, or a session's own notes, never becomes taste, and his words go to content-engine's `engine_incidents`, where the internal auditor reads them; one that names a problem and a judgement stays taste and is filed for the auditor too. Reports filed earlier are sorted the same way on the next daily run. A live dry run on 2026-11-26 read 677 reports: 19 leave taste (18 filed earlier), 64 stay as mixed. (2026-11-26)
-- The README says in one page how to post and how to read; `docs/TWO_WAY.md` is the posting contract with examples; the full stage detail is `docs/HOW_IT_WORKS.md`; design records and the old status log are in `docs/history/`. (2026-11-26)
-- Defects leave the Rejections floor: on 2026-11-23 its run moved 109 records to content-engine's `engine_incidents` and logged 14 mixed ones there while keeping them as taste (Ruling, Krish, 2026-11-23: the taste system holds only preference and inspiration).
-- The daily, weekly, harness, cards and rejections jobs run on GitHub Actions, dispatched by Control Center's clock; their own cron schedules stay off while `TASTE_ENABLED` is unset. The last daily run (2026-11-25 05:17 UTC) succeeded.
-- Every reader of taste evidence skips rows marked reference material and withdrawn rows; the tagger reads each card's own words first and picks only from content-engine's style ids.
+- **15 taste rules are waiting for Krish's yes, no or reword:** 7 for Make Your Mind Up, 5 for Heartside, 3 for Mindmake. The oldest has waited since 7 November. A further 186 rejection floor groups are proposed. (2026-12-21)
+- Every venture except Make Your Mind Up has no approved taste rule, so `get_approved_taste` returns nothing for it and its makers work without his taste. (2026-12-21)
+- **Running:** the daily, harness and rejections jobs succeeded on 21 December. The rejection floor reaches content-engine again: its pull requests #1124 and #1179 merged on 20 and 21 December. (2026-12-21)
+- **Not proven:** the weekly job, the one that writes proposals, has not recorded a finished run since 28 November. The runs of 5, 12 and 19 December were cancelled at the old 15-minute limit; the 19 December run wrote three proposals before it was cut off. The limit is now 60 minutes (#82, merged 19 December) and the first run under it is due on 26 December. (2026-12-21)
+- **Built and off:** the collector for spoken rules Krish kept or reworded. content-engine's `taste_evidence_source_check` does not list `spoken_rules`. (2026-12-21)
 
 ## What changed recently
 
-- 2026-12-07 src/publish/repeatStandards.ts (new), src/publish/repeats.ts, src/cli.ts, test/repeatStandards.test.ts (new), test/repeats.test.ts, test/harness.test.ts, docs/HOW_IT_WORKS.md, README.md.
-- 2026-12-07 src/publish/harness.ts keeps only the shared pull request syncer the rejection floor uses; test/harness.test.ts fails if the ai-harness rules pull request comes back.
-- 2026-11-29 src/publish/harness.ts, src/rejection/render.ts, src/rejection/publish.ts, src/collect/gitTaste.ts, scripts/taste_backstop.py, package.json, AGENTS.md title, README.md, src/publish/propose.ts, src/cli.ts, src/log.ts, src/signal/vocab.ts, docs/HOW_IT_WORKS.md, src/collect/spokenRules.ts, src/evidence.ts, src/venture.ts, tests.
-- 2026-11-29 README.md, docs/HOW_IT_WORKS.md, src/collect/feedbackCues.ts, src/retro/retro.ts.
-- 2026-11-26 Krish asked that the ledger hold only taste and that anything else go to the internal auditor; session reports are now sorted on arrival and the docs were cut to what a reader needs.
-- 2026-11-23 Krish ruled that the taste system holds only preference and inspiration.
-- 2026-11-14 This `NOW.md` written in the steward's schema; closeout notes fold into it on main.
+- 2026-12-21 The number was read for the first time, and `NOW.md` was reconciled with the database, the runs and the merged pull requests. Older lines moved verbatim to `docs/history/LOG.md`.
+- 2026-12-19 The weekly job's limit went from 15 to 60 minutes, and the harness log shows its repeat counts again (#82).
+- 2026-12-07 Repeated corrections link to the floor standards they produced; this engine stopped proposing approved rules to ai-harness by pull request.
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-19): in content-engine, find why the job that groups the week's new floor standards into config/floor-groups.json (last commit 5 Dec) stopped, so #1124 can pass check:floor-groups and merge; then confirm the 26 Dec weekly run ends with a `"job":"taste_weekly","status":"ok"` line.
-- Read the next failed `taste_weekly` run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
-- When a workflow passes `SUPABASE_PROJECT_REF` from a repository variable, drop the default in `src/config.ts` and the test's allowance.
-- Waiting on Krish: a North Star for this repository; `TASTE_REJECTIONS_CLOCK=on` for the rejections floor's daily run.
-- North Star check (2026-12-19): holds.
+- Next (2026-12-21): Krish answers the 7 open Make Your Mind Up taste rules in Control Center (approve, reword or reject each). Proof: none of the 7 is still `proposed` in `mindmake_studio_learning_proposals`, and `get_approved_taste` for content-engine returns more than today's 4 rules.
+- Then Krish answers the 3 Mindmake rules, which gives its makers their first approved taste. The 5 Heartside rules stay open while Heartside is paused (Krish, 2026-12-20); they come back when Krish lifts the pause.
+- Any session, on or after 26 December: confirm the weekly run ends with `"job":"taste_weekly","status":"ok"`. If it fails, read that run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
+- Waiting on Krish: whether the number counts only taste rules (4 today) or keeps counting floor groups with a higher target. Not yet filed on Krish's actions ledger.
+- Waiting on Krish: approval of the content-engine migration that lets `spoken_rules` into the ledger. Not yet filed on Krish's actions ledger.
+- Any session, when a workflow passes `SUPABASE_PROJECT_REF` from a repository variable: drop the default in `src/config.ts` and the test's allowance.
+- North Star check (2026-12-21): recalibration proposed. The source counts rejection floor groups as taste rules, so the target of 40 was already met when it was set, while the makers read 4 taste rules.
+
+## Read next
+
+1. `docs/NORTH_STAR.md`: the outcome, the number and what counts.
+2. `README.md`: how to post to the ledger and read from it.
+3. `AGENTS.md`: the rules every change keeps.
+4. `docs/HOW_IT_WORKS.md`: every stage, for the one you are changing; `docs/TWO_WAY.md`: the posting contract.
+
+## Do not trust
+
+- The generated `north-star` block in `AGENTS.md` where it says the North Star is not set and the urgency is U4 until Krish sets a number. `docs/NORTH_STAR.md` was set on 29 November 2026. ai-harness publishes that block, so the fix belongs there.
+- `docs/NORTH_STAR.md` where it says this engine's daily run reads the number: no code here reads it, and Control Center reports no reader. Today's reading was taken by hand.
+- Everything in `docs/history/`.

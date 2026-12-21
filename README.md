@@ -4,6 +4,11 @@ The ledger of Krish's taste. It keeps what he likes and dislikes, in his own wor
 patterns to him as rules. Only the rules he approves reach the systems that write and make things for him. Each
 venture keeps its own taste.
 
+**The outcome:** Krish never explains his taste twice. **The number:** taste rules Krish has approved that the makers
+read (target and deadline: [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md)). Only his answer to a proposal moves it, so
+every run, change and session here exists to put a rule worth answering in front of him, or to get an approved one used
+by a maker. Today's reading, what is waiting for him and the next step: [`NOW.md`](NOW.md).
+
 In Krish's AI second brain it is an engine, the creative memory the makers work from: he never explains his taste
 twice, and a mistake he rejected does not come back. Mostly it organises the mundane, carrying his corrections to every
 maker so he need not repeat them; it also feeds the spark, bringing what he saved back to Sunday's plan as cues. Until
@@ -41,7 +46,7 @@ Krish, 2026-11-23).
 
 | Reader | How |
 |---|---|
-| Any session, in any repository | `get_approved_taste` with the repository (and the venture, from a repository that serves several). Form rules only; empty means none yet |
+| Any session, in any repository, before it writes or makes anything for him | `get_approved_taste` with the repository (and the venture, from a repository that serves several). Form rules only; empty means none yet |
 | content-engine | Reads approved claims while drafting and revising, never while judging |
 | Make Your Mind Up's makers | The production floor: `config/rejection-floor.json` in content-engine, from the Rejections engine |
 
