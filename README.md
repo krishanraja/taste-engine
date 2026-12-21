@@ -5,7 +5,7 @@ patterns to him as rules. Only the rules he approves reach the systems that writ
 venture keeps its own taste.
 
 **The outcome:** Krish never explains his taste twice. **The number:** taste rules Krish has approved that the makers
-read, 40 by 22 February 2027 ([`docs/NORTH_STAR.md`](docs/NORTH_STAR.md)). Only his answer to a proposal moves it, so
+read (target and deadline: [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md)). Only his answer to a proposal moves it, so
 every run, change and session here exists to put a rule worth answering in front of him, or to get an approved one used
 by a maker. Today's reading, what is waiting for him and the next step: [`NOW.md`](NOW.md).
 

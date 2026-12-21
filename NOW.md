@@ -41,7 +41,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 ## What is next and what is waiting on Krish
 
 - Next (2026-12-21): Krish answers the 7 open Make Your Mind Up taste rules in Control Center (approve, reword or reject each). Proof: none of the 7 is still `proposed` in `mindmake_studio_learning_proposals`, and `get_approved_taste` for content-engine returns more than today's 4 rules.
-- Then Krish answers the 5 Heartside and 3 Mindmake rules, which gives those makers their first approved taste.
+- Then Krish answers the 3 Mindmake rules, which gives its makers their first approved taste. The 5 Heartside rules stay open while Heartside is paused (Krish, 2026-12-20); they come back when Krish lifts the pause.
 - Any session, on or after 26 December: confirm the weekly run ends with `"job":"taste_weekly","status":"ok"`. If it fails, read that run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - Waiting on Krish: whether the number counts only taste rules (4 today) or keeps counting floor groups with a higher target. Not yet filed on Krish's actions ledger.
 - Waiting on Krish: approval of the content-engine migration that lets `spoken_rules` into the ledger. Not yet filed on Krish's actions ledger.

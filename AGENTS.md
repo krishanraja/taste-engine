@@ -1,8 +1,8 @@
 # Working in the taste engine
 
 **The outcome every session here serves:** Krish never explains his taste twice. **The number:** taste rules he has
-approved that the makers read, 40 by 22 February 2027 (`docs/NORTH_STAR.md`, set on 29 November 2026; the generated
-block below still says it is not set). Start from the reading and the one `Next` in `NOW.md`. If that step is Krish's, take
+approved that the makers read (target and deadline: `docs/NORTH_STAR.md`, set on 29 November 2026; the generated block
+below still says it is not set). Start from the reading and the one `Next` in `NOW.md`. If that step is Krish's, take
 the nearest one that is yours: a weekly run that finishes, a proposal clear enough to answer, or a maker reading what he
 approved.
 
