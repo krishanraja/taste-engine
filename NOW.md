@@ -26,6 +26,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 <!-- north-star-state {"week_of":"2026-12-21","week_target":null,"current":50,"current_as_of":"2026-12-21","current_source":"content-engine mindmake_studio_learning_proposals, status approved or corrected, decided_by Krish, venture publication, cumulative (read-only query, 2026-12-21)","urgency":5,"urgency_reason":"no movement for 27 days (last decision 2026-11-24); the count of 50 is 48 rejection floor groups and 2 taste rules"} --> **North Star number: U5, stalled.** Taste rules Krish has approved that the makers read: 50 by the source as written, against 40 by 22 February 2027, but 48 of those are groups of rejection standards and 2 are taste rules. Two older rules filed without a venture bring what `get_approved_taste` serves to 4. Krish last decided one on 24 November 2026, five days before the target was set. The next decision is the only thing that moves it.
 
+- The daily run now reads this engine's North Star itself, with taste rules and rejection floor decisions counted apart, and a run that GitHub cuts off is recorded as failed with its model cost counted. No real run has done either yet: the first daily run after this merge is the proof. What moves the number has not changed: Krish's answers to the open taste rules. (2026-12-22)
 - **15 taste rules are waiting for Krish's yes, no or reword:** 7 for Make Your Mind Up, 5 for Heartside, 3 for Mindmake. The oldest has waited since 7 November. A further 186 rejection floor groups are proposed. (2026-12-21)
 - Every venture except Make Your Mind Up has no approved taste rule, so `get_approved_taste` returns nothing for it and its makers work without his taste. (2026-12-21)
 - **Running:** the daily, harness and rejections jobs succeeded on 21 December. The rejection floor reaches content-engine again: its pull requests #1124 and #1179 merged on 20 and 21 December. (2026-12-21)
@@ -34,13 +35,14 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What changed recently
 
+- 2026-12-22 Content-engine is read with the run's own token, so a refused anonymous read no longer holds the floor. The weekly run spends no question on a paused venture. Five more jobs take the clock's name, so a scheduled run can be recorded as one once Control Center passes `clock`. The closeout fold reads the hook's hash from the harness workflow. The critical `vite` advisory (tests only) is gone.
 - 2026-12-21 The number was read for the first time, and `NOW.md` was reconciled with the database, the runs and the merged pull requests. Older lines moved verbatim to `docs/history/LOG.md`.
 - 2026-12-19 The weekly job's limit went from 15 to 60 minutes, and the harness log shows its repeat counts again (#82).
 - 2026-12-07 Repeated corrections link to the floor standards they produced; this engine stopped proposing approved rules to ai-harness by pull request.
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-21): Krish answers the 7 open Make Your Mind Up taste rules in Control Center (approve, reword or reject each). Proof: none of the 7 is still `proposed` in `mindmake_studio_learning_proposals`, and `get_approved_taste` for content-engine returns more than today's 4 rules.
+- Next (2026-12-22): Krish answers the 7 open Make Your Mind Up taste rules in Control Center (approve, reword or reject each). Proof: none of the 7 is still `proposed` in `mindmake_studio_learning_proposals`, and the next daily run's `north_star_taste_rules` is higher than 2.
 - Then Krish answers the 3 Mindmake rules, which gives its makers their first approved taste. The 5 Heartside rules stay open while Heartside is paused (Krish, 2026-12-20); they come back when Krish lifts the pause.
 - Any session, on or after 26 December: confirm the weekly run ends with `"job":"taste_weekly","status":"ok"`. If it fails, read that run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - Waiting on Krish: whether the number counts only taste rules (4 today) or keeps counting floor groups with a higher target. Not yet filed on Krish's actions ledger.
