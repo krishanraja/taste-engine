@@ -28,10 +28,11 @@ import { distil } from './distil/claims.ts'
 import { capSkips, readChainCap } from './chainCap.ts'
 import { propose, readThroughput, syncDecisions } from './publish/propose.ts'
 import { score } from './score/scoreboard.ts'
+import { readNorthStar } from './score/northStar.ts'
 import { githubApi } from './publish/harness.ts'
 import { repeatedCorrections, repeatCounts, repeatEnvelopes, sendRepeats } from './publish/repeats.ts'
 import { recordRepeatChecks } from './publish/repeatStandards.ts'
-import { recordRun, judgeRun, type RunStatus } from './runs.ts'
+import { recordCutOff, recordRun, judgeRun, type RunRecord, type RunStatus } from './runs.ts'
 import { runRejections } from './rejection/job.ts'
 import { due, proposeRetro, readPieces, retro as retroReport, sinceLast } from './retro/retro.ts'
 import { log } from './log.ts'
@@ -355,6 +356,9 @@ async function daily(ctx: Ctx, cfg: ReturnType<typeof loadConfig>, now: Date): P
   }
   const s = await syncDecisions(ctx.db, !ctx.dry)
   ctx.counts.retired = s.retired
+  // After his decisions are synced, so a rule he turned down today is out of today's reading. A reading that fails is
+  // a problem and leaves no number: never a 0.
+  try { Object.assign(ctx.counts, await readNorthStar(ctx.db)) } catch (err) { ctx.problems.push(`north star: ${(err as Error).name}`) }
   return finish(ctx, Number(ctx.counts.seen ?? 0))
 }
 
@@ -370,7 +374,7 @@ async function weekly(ctx: Ctx, now: Date): Promise<{ status: RunStatus; reason:
     if (d.failures.length) ctx.counts.distil_failures = d.failures.join(', ')
   }
   const p = await propose(ctx.db, now, !ctx.dry)
-  Object.assign(ctx.counts, { eligible: p.eligible, proposed: p.proposed })
+  Object.assign(ctx.counts, { eligible: p.eligible, proposed: p.proposed, held_paused: p.held_paused })
   // Whether he is deciding what reaches him: a ceiling with proposals open for weeks is stalled (counts only).
   Object.assign(ctx.counts, await readThroughput(ctx.db, now))
   const sc = await score(ctx.db, now, !ctx.dry)
@@ -499,6 +503,25 @@ function finish(ctx: Ctx, input: number): { status: RunStatus; reason: string | 
   return { status: 'ok', reason: null }
 }
 
+/** What names a run in its counts: Control Center's clock when it started it, and the GitHub run it was. */
+function runNames(clock: boolean): Counts {
+  // A run started again keeps its id, so its attempt is part of its name.
+  const run = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}/${process.env.GITHUB_RUN_ATTEMPT ?? '1'}` : null
+  return { ...(clock ? { clock: 'control-center' } : {}), ...(run ? { github_run: run } : {}) }
+}
+
+async function cutOff(name: string, trigger: RunRecord['trigger'], clock: boolean): Promise<void> {
+  const counts = runNames(clock)
+  if (!/^(daily|weekly|harness|cards|rejections|retro)$/.test(name) || !counts.github_run) {
+    console.error('usage: engine cut-off daily|weekly|harness|cards|rejections|retro, inside the GitHub run that was stopped')
+    process.exit(2)
+  }
+  const db = await connect(loadConfig())
+  const recorded = await recordCutOff(db, { job: `taste_${name}` as RunRecord['job'], trigger, counts })
+  log({ stage: 'run', job: `taste_${name}`, status: recorded ? 'failed' : 'already recorded', cut_off: recorded })
+  await db.close()
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const job = args[0]
@@ -511,18 +534,22 @@ async function main(): Promise<void> {
   const trigger = args.includes('--cron') || clock ? 'cron' : 'manual'
   // Put the floor's standards to him (rejections only). Off unless asked: his yes comes before the first batch.
   const proposeFloor = args.includes('--propose')
+  // The run of this job that GitHub stopped, recorded by the workflow's last step (src/runs.ts, recordCutOff).
+  if (job === 'cut-off') return cutOff(args[1] ?? '', trigger, clock)
   if (job !== 'daily' && job !== 'weekly' && job !== 'harness' && job !== 'cards' && job !== 'rejections' && job !== 'retro') {
-    console.error('usage: engine daily|weekly|harness|cards|rejections|retro [--dry-run] [--no-model] [--cron] [--clock] [--preview] [--propose] [--force]')
+    console.error('usage: engine daily|weekly|harness|cards|rejections|retro [--dry-run] [--no-model] [--cron] [--clock] [--preview] [--propose] [--force]\n       engine cut-off <job> [--cron] [--clock]')
     process.exit(2)
   }
   const cfg = loadConfig()
   const started = new Date()
   const raw = await connect(cfg)
   const db = dry ? readOnly(raw) : raw
-  // Every model call of the run, posted to Control Center's usage meter at the end (src/meter.ts).
+  // Every model call of the run, posted to Control Center's usage meter as it goes and at the end (src/meter.ts).
   const meter = new Meter()
+  const meterDay = started.toISOString().slice(0, 10)
+  const stopPosting = dry ? () => {} : meter.postEvery(raw, meterDay)
   const ctx: Ctx = {
-    db, dry, runId: randomUUID(), google: null, llm: null, counts: { dry_run: dry, ...(clock ? { clock: 'control-center' } : {}) }, ledger: false, problems: [], preview: {}, machine: new Set(),
+    db, dry, runId: randomUUID(), google: null, llm: null, counts: { dry_run: dry, ...runNames(clock) }, ledger: false, problems: [], preview: {}, machine: new Set(),
   }
   const [reg] = await db.query<{ ok: boolean }>(
     `select to_regclass('public.taste_evidence') is not null and to_regclass('public.inspiration_items') is not null as ok`,
@@ -559,12 +586,14 @@ async function main(): Promise<void> {
   // What the run's model calls cost, on the meter that holds the chain to $15 a week. A dry run's calls cost the same,
   // so they are counted here too, but only a real run writes. A meter that cannot be written fails the run: a cost
   // that never reaches the figure is the gap this closes.
+  stopPosting()
   const m = meter.totals()
   Object.assign(ctx.counts, { meter_calls: m.calls, meter_failed: m.failed, meter_usd: Math.round(m.usd * 1e4) / 1e4,
     meter_usd_uncached: Math.round(m.usdUncached * 1e4) / 1e4, meter_cache_read_tokens: m.cacheRead, meter_cache_write_tokens: m.cacheWrite })
   if (!dry) {
     try {
-      ctx.counts.meter_rows = await meter.flush(raw, started.toISOString().slice(0, 10))
+      await meter.flush(raw, meterDay)
+      ctx.counts.meter_rows = meter.rows(meterDay).length
     } catch (err) {
       ctx.counts.meter_rows = 0
       const reason = `meter: ${(err as Error).name}`
@@ -575,7 +604,7 @@ async function main(): Promise<void> {
 
   log({ stage: 'run', job: `taste_${job}`, status: outcome.status, dry_run: dry, ...ctx.counts })
   // Which stages had a problem, by their fixed names only; the messages stay out of the public log.
-  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|retro)/.exec(p)?.[1] ?? 'other'))] }))
+  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|north star|retro)/.exec(p)?.[1] ?? 'other'))] }))
   if (dry && args.includes('--preview')) {
     // Readable, so local only: preview/ is gitignored and never uploaded.
     mkdirSync('preview', { recursive: true })

@@ -19,6 +19,10 @@ on:
         description: Put the drafted standards to Krish (one batch a week at most)
         type: boolean
         default: false
+      clock:
+        description: Set by Control Center's clock, so the run is recorded as scheduled
+        type: boolean
+        default: false
 permissions:
   contents: read
 # Its own group: the floor's tables are its own, and sharing 'taste' would let a queued run here cancel a pending
@@ -48,10 +52,19 @@ jobs:
       # Cutting clips and strips on the runner (src/rejection/media.ts), never by a model.
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
       # Logs on this public repository carry counts only (src/log.ts).
-      - run: pnpm -s engine rejections ${{ github.event_name == 'schedule' && '--cron' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }} ${{ (github.event_name == 'workflow_dispatch' && !inputs.use_model) && '--no-model' || '' }} ${{ ((github.event_name == 'workflow_dispatch' && inputs.propose) || (github.event_name == 'schedule' && vars.FLOOR_PROPOSE_ENABLED == 'true')) && '--propose' || '' }}
+      - run: pnpm -s engine rejections ${{ github.event_name == 'schedule' && '--cron' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.clock) && '--clock' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }} ${{ (github.event_name == 'workflow_dispatch' && !inputs.use_model) && '--no-model' || '' }} ${{ ((github.event_name == 'workflow_dispatch' && inputs.propose) || (github.event_name == 'schedule' && vars.FLOOR_PROPOSE_ENABLED == 'true')) && '--propose' || '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # content-engine is public, but GitHub refuses reads without a token once a shared address has made too many
+          # (HTTP 403). This run's own token is enough, and needs no secret.
+          CONTENT_ENGINE_READ_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
           GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}
           FLOOR_SYNC_TOKEN: ${{ secrets.FLOOR_SYNC_TOKEN }}
+      # A run stopped by its time limit or a cancel records nothing itself, so it is recorded here as failed.
+      - name: Record a run that was cut off
+        if: cancelled() && (github.event_name == 'schedule' || !inputs.dry_run)
+        run: pnpm -s engine cut-off rejections ${{ github.event_name == 'schedule' && '--cron' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.clock) && '--clock' || '' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

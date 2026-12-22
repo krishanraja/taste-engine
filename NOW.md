@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/taste-engine
 product: taste-engine (the taste ledger)
-as_of: 2026-12-21
+as_of: 2026-12-22
 head: 6be5686
 lifecycle: live
 production_url: none
@@ -22,7 +22,7 @@ The taste ledger (called Inspiration House, `inspirationhouse`, until its rename
 
 Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture. An unanswered proposal helps nobody, so the lever here is his decision.
 
-## Where it is right now (as of 2026-12-21)
+## Where it is right now (as of 2026-12-22)
 
 <!-- north-star-state {"week_of":"2026-12-21","week_target":null,"current":50,"current_as_of":"2026-12-21","current_source":"content-engine mindmake_studio_learning_proposals, status approved or corrected, decided_by Krish, venture publication, cumulative (read-only query, 2026-12-21)","urgency":5,"urgency_reason":"no movement for 27 days (last decision 2026-11-24); the count of 50 is 48 rejection floor groups and 2 taste rules"} --> **North Star number: U5, stalled.** Taste rules Krish has approved that the makers read: 50 by the source as written, against 40 by 22 February 2027, but 48 of those are groups of rejection standards and 2 are taste rules. Two older rules filed without a venture bring what `get_approved_taste` serves to 4. Krish last decided one on 24 November 2026, five days before the target was set. The next decision is the only thing that moves it.
 
@@ -46,7 +46,7 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 - Waiting on Krish: whether the number counts only taste rules (4 today) or keeps counting floor groups with a higher target. Not yet filed on Krish's actions ledger.
 - Waiting on Krish: approval of the content-engine migration that lets `spoken_rules` into the ledger. Not yet filed on Krish's actions ledger.
 - Any session, when a workflow passes `SUPABASE_PROJECT_REF` from a repository variable: drop the default in `src/config.ts` and the test's allowance.
-- North Star check (2026-12-21): recalibration proposed. The source counts rejection floor groups as taste rules, so the target of 40 was already met when it was set, while the makers read 4 taste rules.
+- North Star check (2026-12-22): recalibration proposed. The source counts rejection floor groups as taste rules, so the target of 40 was already met when it was set, while the makers read 4 taste rules.
 
 ## Read next
 
@@ -58,5 +58,5 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 ## Do not trust
 
 - The generated `north-star` block in `AGENTS.md` where it says the North Star is not set and the urgency is U4 until Krish sets a number. `docs/NORTH_STAR.md` was set on 29 November 2026. ai-harness publishes that block, so the fix belongs there.
-- `docs/NORTH_STAR.md` where it says this engine's daily run reads the number: no code here reads it, and Control Center reports no reader. Today's reading was taken by hand.
+- The daily run's North Star counts (`north_star_approved` and the three beside it, `src/score/northStar.ts`) until one real run has printed them. The reading of 21 December was taken by hand, and Control Center has no reader for the number yet.
 - Everything in `docs/history/`.

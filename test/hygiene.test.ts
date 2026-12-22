@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { safeFields } from '../src/log.ts'
 import { GOOGLE_SCOPES } from '../src/config.ts'
 import { readOnly, DryRunWriteRefused, type Db } from '../src/db.ts'
@@ -35,6 +36,11 @@ describe('public logs', () => {
       repeated_corrections: 3, repeated_corrections_publication: 2, repeat_checks_written: 3, repeat_gate_caught: 1,
       repeat_envelopes_sent: 3, reading_marker_sent: true, clock: 'control-center',
     })
+  })
+
+  it('keeps the North Star reading and the counts of what was held or cut off', () => {
+    expect(safeFields({ north_star_approved: 5, north_star_taste_rules: 2, north_star_words: 'leak', held_paused: 3, cut_off: true, github_run: '1/1' }))
+      .toEqual({ north_star_approved: 5, north_star_taste_rules: 2, held_paused: 3, cut_off: true })
   })
 
   it('keeps the linking counts, and never a link or his note', () => {
@@ -83,5 +89,31 @@ describe('a green run that produced nothing', () => {
   })
   it('is fine when a small input honestly yields nothing', () => {
     expect(judgeRun(2, 0).status).toBe('ok')
+  })
+})
+
+describe('the closeout fold', () => {
+  it('checks the hook against the hash the harness ships with it, never a second copy that goes stale', () => {
+    const fold = readFileSync('.github/workflows/closeout-fold.yml', 'utf8')
+    expect(fold).not.toMatch(/[0-9a-f]{64}/)
+    expect(fold).toContain('.github/workflows/harness-repository-context.yml | sha256sum --check')
+    const shipped = /([0-9a-f]{64})  \.claude\/hooks\/harness-closeout\.mjs/.exec(readFileSync('.github/workflows/harness-repository-context.yml', 'utf8'))![1]
+    expect(shipped).toBe(createHash('sha256').update(readFileSync('.claude/hooks/harness-closeout.mjs')).digest('hex'))
+  })
+})
+
+describe('every job\'s workflow', () => {
+  const jobs = ['daily', 'weekly', 'harness', 'cards', 'rejections', 'retro']
+  const read = (job: string) => readFileSync(`.github/workflows/taste-${job}.yml`, 'utf8')
+
+  it.each(jobs)('%s takes the clock\'s name, and records a run GitHub cut off', job => {
+    const text = read(job)
+    expect(text).toMatch(/^ {6}clock:$/m)
+    expect(text).toMatch(new RegExp(`engine ${job} [^\\n]*inputs\\.clock[^\\n]*'--clock'`))
+    expect(text).toMatch(new RegExp(`if: cancelled\\(\\) && [^\\n]*!inputs\\.dry_run[^\\n]*\\n +run: pnpm -s engine cut-off ${job} [^\\n]*'--clock'`))
+  })
+
+  it.each(['daily', 'rejections', 'cards'])('%s reads content-engine with the run\'s own token', job => {
+    expect(read(job)).toContain('CONTENT_ENGINE_READ_TOKEN: ${{ github.token }}')
   })
 })

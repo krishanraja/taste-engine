@@ -1,6 +1,7 @@
 import { WEEKLY_PROPOSAL_CAP } from '../config.ts'
 import type { Db } from '../db.ts'
 import { countsAsSignal } from '../evidence.ts'
+import { PAUSED_VENTURES, type Venture } from '../venture.ts'
 
 // Put at most three claims a week in front of Krish, through the learning
 // proposals door that already exists (mindmake_studio_learning_proposals,
@@ -47,22 +48,23 @@ export const ELIGIBLE_SQL = `
       select 1 from public.taste_claims o
       where o.venture = c.venture and o.fingerprint = c.fingerprint and o.proposal_id is not null
         and o.updated_at > now() - interval '56 days')
-  order by (c.kind = 'form') desc, c.confidence * c.support_n desc, (c.lane = 'production') desc
-  limit 20`
+  order by (c.kind = 'form') desc, c.confidence * c.support_n desc, (c.lane = 'production') desc`
 
-export interface ProposeResult { eligible: number; proposed: number; already_this_week: number }
+export interface ProposeResult { eligible: number; proposed: number; already_this_week: number; held_paused: number }
 
-export async function propose(db: Db, now: Date, write = true): Promise<ProposeResult> {
+export async function propose(db: Db, now: Date, write = true, paused: readonly Venture[] = PAUSED_VENTURES): Promise<ProposeResult> {
   const batch = `taste-${mondayOf(now)}`
   const [{ n: already }] = await db.query<{ n: number }>(
     `select count(*)::int as n from public.mindmake_studio_learning_proposals
      where weekly_batch_id = $1 and scope->>'source' = 'taste_ledger'`,
     [batch],
   ) as [{ n: number }]
-  const eligible = (await db.query<Eligible>(ELIGIBLE_SQL)).filter(c => c.days >= 2)
+  const ready = (await db.query<Eligible>(ELIGIBLE_SQL)).filter(c => c.days >= 2)
+  // A paused venture's claims wait where they are: a question about it would take one of the three from a live one.
+  const eligible = ready.filter(c => !paused.includes(c.venture))
   const room = Math.max(0, WEEKLY_PROPOSAL_CAP - Number(already))
   const chosen = eligible.slice(0, room)
-  const result: ProposeResult = { eligible: eligible.length, proposed: 0, already_this_week: Number(already) }
+  const result: ProposeResult = { eligible: eligible.length, proposed: 0, already_this_week: Number(already), held_paused: ready.length - eligible.length }
   if (!write) return { ...result, proposed: chosen.length }
 
   for (const c of chosen) {

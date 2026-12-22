@@ -93,24 +93,27 @@ interface Line { stage: string; model: string; calls: number; failed: number; us
 export interface MeterTotals { calls: number; failed: number; usd: number; usdUncached: number; tokens: number; cacheRead: number; cacheWrite: number }
 
 /**
- * Every model call of one run, by stage and model. Calls are recorded as they finish, and posted once at the end of
- * the run (flush), so a run's cost reaches the meter even when the run fails.
+ * Every model call of one run, by stage and model. Calls are recorded as they finish and posted while the run is still
+ * going (postEvery) and at its end (flush), so a run's cost reaches the meter when the run fails, and all but its last
+ * minute when the run is cut off: the weekly runs of 5, 12 and 19 December 2026 were, and their cost was never counted.
  */
 export class Meter {
+  /** Every call of the run, for its totals. */
+  private run = new Map<string, Line>()
+  /** The calls not posted yet. */
   private lines = new Map<string, Line>()
+  /** One post at a time, so the last one waits for a post already on its way. */
+  private posting: Promise<unknown> = Promise.resolve()
 
   record(stage: string, model: string, usage: Partial<Usage>, failed = false): void {
-    const key = `${stage}\u0000${model}`
-    const line = this.lines.get(key) ?? { stage, model, calls: 0, failed: 0, usage: { ...NO_USAGE } }
-    line.calls += 1
-    if (failed) line.failed += 1
-    for (const k of Object.keys(NO_USAGE) as Array<keyof Usage>) line.usage[k] += usage[k] ?? 0
-    this.lines.set(key, line)
+    const call: Line = { stage, model, calls: 1, failed: failed ? 1 : 0, usage: { ...NO_USAGE, ...usage } }
+    add(this.run, call)
+    add(this.lines, call)
   }
 
   totals(): MeterTotals {
     const t: MeterTotals = { calls: 0, failed: 0, usd: 0, usdUncached: 0, tokens: 0, cacheRead: 0, cacheWrite: 0 }
-    for (const l of this.lines.values()) {
+    for (const l of this.run.values()) {
       t.calls += l.calls
       t.failed += l.failed
       t.usd += priceUsd(l.model, l.usage)
@@ -122,9 +125,9 @@ export class Meter {
     return t
   }
 
-  /** The rows a flush posts, one per stage and model. */
-  rows(day: string): MeterRow[] {
-    return [...this.lines.values()].filter(l => tokensOf(l.usage) > 0 || l.calls > 0).map(l => ({
+  /** The rows for these calls, one per stage and model. The whole run's when none are named. */
+  rows(day: string, lines: ReadonlyMap<string, Line> = this.run): MeterRow[] {
+    return [...lines.values()].filter(l => tokensOf(l.usage) > 0 || l.calls > 0).map(l => ({
       provider: 'anthropic',
       unit_kind: 'agent',
       unit_key: unitKey(l.stage),
@@ -144,12 +147,37 @@ export class Meter {
   }
 
   /**
-   * Post this run's rows to the meter, on the UTC day the run started (meter_daily keeps UTC days). Once only: the
-   * lines are cleared after a post, so a second flush adds nothing.
+   * Post the calls not posted yet, on the UTC day the run started (meter_daily keeps UTC days, and meter_add sums).
+   * Each call once: a second flush adds nothing, and a post that failed leaves its calls for the next one.
    */
-  async flush(db: Db, day: string): Promise<number> {
-    const rows = this.rows(day)
+  flush(db: Db, day: string): Promise<number> {
+    const next = this.posting.then(() => this.post(db, day))
+    this.posting = next.catch(() => {})
+    return next
+  }
+
+  /** Post what has been spent every minute. A post that fails is left to the last flush, which says so. */
+  postEvery(db: Db, day: string, ms = 60_000): () => void {
+    const timer = setInterval(() => { void this.flush(db, day).catch(() => {}) }, ms)
+    timer.unref()
+    return () => clearInterval(timer)
+  }
+
+  private async post(db: Db, day: string): Promise<number> {
+    const taken = this.lines
+    const rows = this.rows(day, taken)
     if (!rows.length) return 0
+    this.lines = new Map()
+    try {
+      await this.send(db, rows)
+    } catch (err) {
+      for (const line of taken.values()) add(this.lines, line)
+      throw err
+    }
+    return rows.length
+  }
+
+  private async send(db: Db, rows: MeterRow[]): Promise<void> {
     await db.query(
       `select public.meter_add(r.provider, r.unit_kind, r.unit_key, r.day, r.bucket, r.unit_label, r.category, r.usd,
                                r.runs, r.failed, r.units, r.unit_name, r.cache_read_tokens, r.cache_write_tokens,
@@ -160,9 +188,16 @@ export class Meter {
       [JSON.stringify(rows)],
       { write: true },
     )
-    this.lines.clear()
-    return rows.length
   }
+}
+
+function add(to: Map<string, Line>, l: Line): void {
+  const key = `${l.stage}\u0000${l.model}`
+  const line = to.get(key) ?? { stage: l.stage, model: l.model, calls: 0, failed: 0, usage: { ...NO_USAGE } }
+  line.calls += l.calls
+  line.failed += l.failed
+  for (const k of Object.keys(NO_USAGE) as Array<keyof Usage>) line.usage[k] += l.usage[k]
+  to.set(key, line)
 }
 
 export interface MeterRow {

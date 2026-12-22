@@ -44,3 +44,9 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # Contents write on krishanraja/ai-harness only, for the repository dispatch.
           HARNESS_SYNC_TOKEN: ${{ secrets.HARNESS_SYNC_TOKEN }}
+      # A run stopped by its time limit or a cancel records nothing itself, so it is recorded here as failed.
+      - name: Record a run that was cut off
+        if: cancelled() && (github.event_name == 'schedule' || !inputs.dry_run)
+        run: pnpm -s engine cut-off harness ${{ github.event_name == 'schedule' && '--cron' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.clock) && '--clock' || '' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

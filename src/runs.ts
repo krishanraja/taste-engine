@@ -24,6 +24,28 @@ export async function recordRun(db: Db, run: RunRecord): Promise<void> {
   )
 }
 
+/** The reason a run that was stopped before it could record itself carries. */
+export const CUT_OFF = 'the run was cut off before it recorded itself (the job was cancelled or passed its time limit)'
+
+/**
+ * A run GitHub stopped (its time limit, or a cancel) never reaches recordRun, so three weekly runs in December 2026 left
+ * no row and nothing said they were missed. Each job's workflow runs `engine cut-off <job>` when it was cancelled, which
+ * records the run as failed. It writes nothing when the run did record itself (its row names the same GitHub run), and
+ * the row says failed, not running, because the ledger allows ok, skipped and failed only. When it started is not
+ * known here, so both times are when it was found.
+ */
+export async function recordCutOff(db: Db, run: { job: RunRecord['job']; trigger: RunRecord['trigger']; counts: RunRecord['counts'] }): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `insert into public.content_engine_runs (job, trigger, status, reason, counts, started_at, finished_at)
+     select $1, $2, 'failed', $3, $4::jsonb, now(), now()
+     where not exists (select 1 from public.content_engine_runs r where r.job = $1 and r.counts->>'github_run' = $5)
+     returning id::text`,
+    [run.job, run.trigger, CUT_OFF, JSON.stringify({ ...run.counts, cut_off: 1 }), String(run.counts.github_run ?? '')],
+    { write: true },
+  )
+  return rows.length > 0
+}
+
 // A green run that produced nothing from real input is a failure, not a
 // quiet success. Zero input is a valid skip.
 export function judgeRun(input: number, output: number, minInputForOutput = 5): { status: RunStatus; reason: string | null } {

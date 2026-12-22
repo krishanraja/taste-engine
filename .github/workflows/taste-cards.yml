@@ -13,6 +13,10 @@ on:
         description: Call the model (costs money; off proves access for free)
         type: boolean
         default: false
+      clock:
+        description: Set by Control Center's clock, so the run is recorded as scheduled
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -34,9 +38,18 @@ jobs:
       # No ffmpeg and no Python: cards are tagged from content-watcher's reading only, never watched here. A linked
       # card whose reading has not arrived yet waits for the daily job.
       # Logs on this public repository carry counts only (src/log.ts).
-      - run: pnpm -s engine cards ${{ inputs.dry_run && '--dry-run' || '' }} ${{ !inputs.use_model && '--no-model' || '' }}
+      - run: pnpm -s engine cards ${{ inputs.clock && '--clock' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }} ${{ !inputs.use_model && '--no-model' || '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # content-engine is public, but GitHub refuses reads without a token once a shared address has made too many
+          # (HTTP 403). This run's own token is enough, and needs no secret.
+          CONTENT_ENGINE_READ_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
           GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}
+      # A run stopped by its time limit or a cancel records nothing itself, so it is recorded here as failed.
+      - name: Record a run that was cut off
+        if: cancelled() && !inputs.dry_run
+        run: pnpm -s engine cut-off cards ${{ inputs.clock && '--clock' || '' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
