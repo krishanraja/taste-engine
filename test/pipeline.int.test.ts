@@ -185,6 +185,7 @@ run('the whole loop, on a real database', () => {
     await add({ source: 'retro', venture: 'publication' })
     await add({ source: 'taste_ledger', venture: 'mindmake' })
     await add({ source: 'taste_ledger' })
+    await add({ key: 'panel_score:3', level: 'global' }) // the studio's own suggestion, never a taste rule
     await add({ source: 'taste_ledger', venture: 'publication' }, 'proposed')
     await add({ source: 'taste_ledger', venture: 'publication' }, 'rejected')
     // The two claims approved above, one of them since retired: it is no longer read, so it is not counted.

@@ -12,7 +12,9 @@ export const NORTH_STAR_SQL = `
          count(*) filter (where p.scope->>'venture' = $1 and not p.floor)::int as north_star_taste_rules,
          count(*) filter (where p.scope->>'venture' = $1 and p.floor)::int as north_star_floor_decisions,
          -- Approved before proposals named their venture. The makers read them; the source as written does not count them.
-         count(*) filter (where p.scope->>'venture' is null and not p.floor)::int as north_star_no_venture
+         -- Only this ledger's: the studio files its own suggestions in the same class with no venture and no source (retire
+         -- an edit nobody keeps, content-engine api/learning/_patterns.ts), and no maker reads those.
+         count(*) filter (where p.scope->>'venture' is null and p.scope->>'source' = 'taste_ledger')::int as north_star_no_venture
   from (select scope, coalesce(scope->>'source', '') in ('rejections', 'rejections_group') as floor
         from public.mindmake_studio_learning_proposals q
         where q.proposal_class = 'taste' and q.status in ('approved', 'corrected') and q.decided_by = 'Krish'
