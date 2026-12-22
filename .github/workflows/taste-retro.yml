@@ -14,6 +14,10 @@ on:
         description: Report now, even when no report is due
         type: boolean
         default: false
+      clock:
+        description: Set by Control Center's clock, so the run is recorded as scheduled
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -32,6 +36,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Logs on this public repository carry counts only (src/log.ts).
-      - run: pnpm -s engine retro ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.force && '--force' || '' }}
+      - run: pnpm -s engine retro ${{ inputs.clock && '--clock' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.force && '--force' || '' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # A run stopped by its time limit or a cancel records nothing itself, so it is recorded here as failed.
+      - name: Record a run that was cut off
+        if: cancelled() && !inputs.dry_run
+        run: pnpm -s engine cut-off retro ${{ inputs.clock && '--clock' || '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

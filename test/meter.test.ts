@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { Meter, priceUsd, priceUsdUncached, priceFamily, readUsage, unitKey, NO_USAGE } from '../src/meter.ts'
 import { staged, type Llm } from '../src/llm.ts'
 import type { Db } from '../src/db.ts'
@@ -49,6 +49,30 @@ describe('the meter', () => {
     // A second flush adds nothing.
     expect(await m.flush(db, '2026-10-29')).toBe(0)
     expect(sent).toHaveLength(1)
+  })
+  it('posts what was spent while the run goes on, each call once, and keeps the whole run in its totals', async () => {
+    const m = new Meter()
+    const sent: number[] = []
+    let refuse = false
+    const db = { query: async (_sql: string, params: unknown[] = []) => {
+      if (refuse) throw new Error('down')
+      sent.push(JSON.parse(String(params[0])).reduce((n: number, r: { runs: number }) => n + r.runs, 0))
+      return []
+    } } as unknown as Db
+    m.record('distil', 'claude-sonnet-5', { input: 1000 })
+    const stop = m.postEvery(db, '2026-12-19', 5)
+    await vi.waitFor(() => expect(sent).toEqual([1]))
+    stop()
+    // A post that fails leaves its calls for the next one, beside the calls made since.
+    m.record('distil', 'claude-sonnet-5', { input: 1000 })
+    refuse = true
+    await expect(m.flush(db, '2026-12-19')).rejects.toThrow('down')
+    refuse = false
+    m.record('distil', 'claude-sonnet-5', { input: 1000 })
+    expect(await m.flush(db, '2026-12-19')).toBe(1)
+    expect(sent).toEqual([1, 2])
+    expect(m.totals()).toMatchObject({ calls: 3, tokens: 3000 })
+    expect(m.rows('2026-12-19')).toHaveLength(1)
   })
   it('a stand-in model with no stages is used as it is', () => {
     const fake = { model: 'm', structured: async () => ({ data: null, failure: null, model: 'm' }) } as unknown as Llm

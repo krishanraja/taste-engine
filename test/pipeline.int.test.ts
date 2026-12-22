@@ -9,6 +9,8 @@ import { explainPending } from '../src/explain/whys.ts'
 import { distil } from '../src/distil/claims.ts'
 import { propose, syncDecisions, ELIGIBLE_SQL, type Eligible } from '../src/publish/propose.ts'
 import { score } from '../src/score/scoreboard.ts'
+import { readNorthStar } from '../src/score/northStar.ts'
+import { recordCutOff, recordRun } from '../src/runs.ts'
 import { linkRequests } from '../src/tag/links.ts'
 import { answeredItemEvidence, syncItems, tagItems, HEAR_TRIES, TAG_PROMPT_REV } from '../src/tag/items.ts'
 import { DRIVE } from '../src/config.ts'
@@ -154,8 +156,11 @@ run('the whole loop, on a real database', () => {
   })
 
   it('proposes at most three a week, form first, and never decides', async () => {
+    // While its venture is paused neither is put to him, and both wait where they are.
+    expect(await propose(db, new Date(day(22)), true, ['publication'])).toMatchObject({ eligible: 0, proposed: 0, held_paused: 2 })
+    expect((await client.query(`select count(*)::int as n from taste_claims where status = 'candidate' and proposal_id is null`)).rows[0].n).toBe(2)
     const res = await propose(db, new Date(day(22)))
-    expect(res.proposed).toBe(2)
+    expect(res).toMatchObject({ proposed: 2, held_paused: 0 })
     const rows = (await client.query(`select status, decided_by, scope->>'source' as source from mindmake_studio_learning_proposals`)).rows
     expect(rows).toHaveLength(2)
     expect(rows.every(r => r.status === 'proposed' && r.decided_by === null && r.source === 'taste_ledger')).toBe(true)
@@ -166,6 +171,38 @@ run('the whole loop, on a real database', () => {
     await client.query(`update mindmake_studio_learning_proposals set status = 'approved', decided_at = now(), decided_by = 'Krish'`)
     const form = (await client.query('select statement, kind from taste_profile_form')).rows
     expect(form).toEqual([{ statement: 'Titles say what happens, in plain words.', kind: 'form' }])
+  })
+
+  it('reads its North Star: what he approved for Make Your Mind Up, rules and floor decisions apart', async () => {
+    await client.query('begin')
+    const add = (scope: object, status = 'approved') => client.query(
+      `insert into mindmake_studio_learning_proposals (weekly_batch_id, proposal_class, assertion, scope, evidence_event_ids, independent_session_count,
+         independent_job_count, regression_cases, proposed_change, status, decided_at, decided_by)
+       values ('t', 'taste', 'synthetic', $1, '{}', 1, 0, '[]', '{}', $2, case when $2 <> 'proposed' then now() end, case when $2 <> 'proposed' then 'Krish' end)`,
+      [JSON.stringify(scope), status])
+    await add({ source: 'rejections_group', venture: 'publication' }, 'corrected')
+    await add({ source: 'rejections', venture: 'publication' })
+    await add({ source: 'retro', venture: 'publication' })
+    await add({ source: 'taste_ledger', venture: 'mindmake' })
+    await add({ source: 'taste_ledger' })
+    await add({ source: 'taste_ledger', venture: 'publication' }, 'proposed')
+    await add({ source: 'taste_ledger', venture: 'publication' }, 'rejected')
+    // The two claims approved above, one of them since retired: it is no longer read, so it is not counted.
+    await client.query(`update taste_claims set status = 'retired' where kind = 'subject'`)
+    expect(await readNorthStar(db)).toEqual({ north_star_approved: 4, north_star_taste_rules: 2, north_star_floor_decisions: 2, north_star_no_venture: 1 })
+    await client.query('rollback')
+  })
+
+  it('records a run GitHub cut off as failed, once, and never beside the row the run wrote itself', async () => {
+    await client.query('begin')
+    const cut = { job: 'taste_weekly', trigger: 'cron', counts: { github_run: '7/1', clock: 'control-center' } } as const
+    expect(await recordCutOff(db, cut)).toBe(true)
+    expect(await recordCutOff(db, cut)).toBe(false)
+    await recordRun(db, { ...cut, counts: { github_run: '8/1' }, status: 'ok', reason: null, startedAt: new Date() })
+    expect(await recordCutOff(db, { ...cut, counts: { github_run: '8/1' } })).toBe(false)
+    const rows = (await client.query(`select trigger, status, reason, counts from content_engine_runs where job = 'taste_weekly' and status = 'failed'`)).rows
+    expect(rows).toEqual([{ trigger: 'cron', status: 'failed', reason: expect.stringContaining('cut off'), counts: { github_run: '7/1', clock: 'control-center', cut_off: 1 } }])
+    await client.query('rollback')
   })
 
   it('retires a claim he rejected, so it is never proposed again', async () => {

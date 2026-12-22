@@ -29,6 +29,14 @@ export const FLOOR_VENTURE = MYMU
  */
 export const RETRO_VENTURE = MYMU
 
+/**
+ * Ventures Krish has paused. The weekly run spends none of its three questions on one: its candidates stay as they are
+ * and are counted (held_paused), and come back when he lifts the pause and its slug leaves this list. Nothing else
+ * changes for a paused venture: what he saves and says is still filed. The registry has no pause of its own to read.
+ *   heartside: Ruling, Krish, 2026-12-20.
+ */
+export const PAUSED_VENTURES: readonly Venture[] = ['heartside']
+
 /** How a venture is named in what the engine renders. A slug not listed is shown as itself. */
 export const VENTURE_NAMES: Readonly<Record<string, string>> = {
   publication: 'Make Your Mind Up',
