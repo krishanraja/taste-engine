@@ -10,6 +10,7 @@ import { distil } from '../src/distil/claims.ts'
 import { propose, syncDecisions, ELIGIBLE_SQL, type Eligible } from '../src/publish/propose.ts'
 import { score } from '../src/score/scoreboard.ts'
 import { readNorthStar } from '../src/score/northStar.ts'
+import { readTagger, LATELY } from '../src/score/tagger.ts'
 import { recordCutOff, recordRun } from '../src/runs.ts'
 import { linkRequests } from '../src/tag/links.ts'
 import { answeredItemEvidence, syncItems, tagItems, HEAR_TRIES, TAG_PROMPT_REV } from '../src/tag/items.ts'
@@ -40,11 +41,14 @@ import type { DriveFile, Google } from '../src/google.ts'
 //   20261116090000_rejections.sql             (the floor: his rejections, what is kept of each, the standards;
 //                                              its suite, test/rejection.int.test.ts, runs once the file is listed)
 //   20261117090000_taste_ventures.sql         (every row keyed by venture; its suite is test/venture.int.test.ts)
+//   20261122090000_inspiration_teaches_and_card_uses.sql (what a card teaches, the tagger's guess of it)
+//   20261123090000_engine_incidents.sql       (where a report or a record that is not taste goes)
 //   20261124090000_floor_groups.sql           (his decisions on groups of floor standards; the rejections job needs it)
-// For example, from a content-engine checkout (CI runs the same, .github/workflows/ci.yml):
-//   M=supabase/migrations
-//   TEST_DATABASE_URL=postgres://... \
-//   TASTE_MIGRATION=$(ls $M/2026110[4-9]*.sql $M/2026111[0-7]090000_*.sql $M/20261124090000_floor_groups.sql | paste -sd, -)
+//   20261204090000_floor_group_amendments.sql (his later rewording of a group)
+//   20261205090000_inspiration_teaches_thumbnail.sql
+//   20261207090000_defects_leave_taste.sql    (the rejections job marks a defect moved)
+// To run them by hand, copy the `files=` line of .github/workflows/ci.yml with M set to a content-engine checkout's
+// supabase/migrations, and give its value as TASTE_MIGRATION beside TEST_DATABASE_URL=postgres://...
 // The database must be UTF8 (under SQL_ASCII char_length counts bytes, and the emoji excerpt test fails).
 const url = process.env.TEST_DATABASE_URL
 const migrations = (process.env.TASTE_MIGRATION ?? '').split(',').map(f => f.trim()).filter(Boolean)
@@ -719,6 +723,50 @@ run('his answers on corpus cards', () => {
   })
 })
 
+
+run('the tagger against his answers', () => {
+  let client: pg.Client
+  let db: Db
+  beforeAll(async () => { ({ client, db } = await freshSchema()) })
+  afterAll(async () => { await client?.end() })
+  beforeEach(async () => { await client.query('delete from inspiration_items') })
+
+  // Synthetic cards only. Each guess is made at noon on the day given and answered an hour later unless `over` says so.
+  let n = 0
+  const card = async (guess: string, his: string | null, over: Record<string, unknown> = {}) => {
+    const at = `2026-10-01T12:00:${String(n % 60).padStart(2, '0')}Z`
+    const row: Record<string, unknown> = {
+      drive_file_id: `taggerReading${String(n++).padStart(4, '0')}`, folder: 'cold_ideas', lane: 'strategy', name: 'an-invented-card.png',
+      mime: 'image/png', drive_created_at: at, tagged_at: at, tag_rev: TAG_PROMPT_REV, predicted_route: guess,
+      predicted: JSON.stringify({ why_like: ['an invented guess'] }), facets: JSON.stringify({ grounded_in: [] }),
+      ...(his ? { routes: [his], route: his, answered_at: '2026-10-02T12:00:00Z', first_answered_at: '2026-10-02T12:00:00Z', answered_by: 'Krish' } : {}), ...over,
+    }
+    const cols = Object.keys(row)
+    await client.query(`insert into inspiration_items (${cols.join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')})`, cols.map(c => row[c]))
+  }
+
+  it('counts only guesses of this revision made before he answered and with none of his words in front of them', async () => {
+    await card('make_piece', 'make_piece', { why_like: 'an invented guess', why_like_source: 'picked', picked_likes: ['an invented guess'] })
+    await card('make_piece', 'study_style')
+    await card('visibility', null)
+    await card('taste_only', 'taste_only', { tag_rev: 'tag-v0' })
+    await card('taste_only', 'taste_only', { tagged_at: '2026-10-03T12:00:00Z' })
+    await card('taste_only', 'taste_only', { facets: JSON.stringify({ grounded_in: ['why_here'] }) })
+    await card('taste_only', 'taste_only', { dismissed_at: '2026-10-02T12:00:00Z' })
+    expect(await readTagger(db)).toEqual({
+      tagger_routes_judged: 2, tagger_routes_right: 1, tagger_routes_right_if_constant: 1,
+      tagger_lately_guessed: 5, tagger_lately_routes: 3, tagger_whys_offered: 2, tagger_whys_picked: 1,
+    })
+  })
+
+  it('shows a tagger that gives every card one route, however often he agrees with it', async () => {
+    for (let i = 0; i < LATELY + 5; i++) await card('study_style', i % 5 === 0 ? 'make_piece' : 'study_style')
+    const r = await readTagger(db)
+    expect(r).toMatchObject({ tagger_routes_judged: 25, tagger_routes_right: 20, tagger_lately_guessed: LATELY, tagger_lately_routes: 1 })
+    // It is right no more often than his commonest route alone would be.
+    expect(r.tagger_routes_right).toBe(r.tagger_routes_right_if_constant)
+  })
+})
 
 run('a claim he has been shown', () => {
   let client: pg.Client

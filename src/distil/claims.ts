@@ -34,6 +34,11 @@ export const ClaimSchema = z.object({
 })
 export type DraftClaim = z.infer<typeof ClaimSchema>['claims'][number]
 
+// distil-v3 is the third wording: the first of 2026-10-22, one venture at a time (2026-10-28), and no claim about how the
+// engine works (2026-11-03). The first two carried no revision, so their claims cannot be told apart. The weekly run now
+// records it in its counts (distil_rev).
+export const DISTIL_PROMPT_REV = 'distil-v3'
+
 export const DISTIL_SYSTEM = [
   'You are finding the patterns in why Krish Raja likes and rejects things for one of his ventures, named at the top. Each line is one why, attached to one thing he judged for that venture.',
   'Write claims: each a falsifiable statement about his taste that several whys support. A claim says what to do, plainly, so a writer or editor could apply it tomorrow.',
