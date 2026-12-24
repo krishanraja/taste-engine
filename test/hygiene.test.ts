@@ -39,6 +39,7 @@ describe('public logs', () => {
   })
 
   it('keeps the North Star reading and the counts of what was held or cut off', () => {
+    expect(safeFields({ tagger_routes_judged: 9, tagger_words: 'leak' })).toEqual({ tagger_routes_judged: 9 })
     expect(safeFields({ north_star_approved: 5, north_star_taste_rules: 2, north_star_words: 'leak', held_paused: 3, cut_off: true, github_run: '1/1' }))
       .toEqual({ north_star_approved: 5, north_star_taste_rules: 2, held_paused: 3, cut_off: true })
   })

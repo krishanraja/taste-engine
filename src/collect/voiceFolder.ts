@@ -17,13 +17,16 @@ import { folderVenture } from '../venture.ts'
 export const VOICE_REF = 'voice:'
 const MAX_PER_RUN = 20
 
-const Read = z.object({
+export const VoiceReadSchema = z.object({
   writer: z.string().max(120).nullable(),
   headline: z.string().max(200).nullable(),
   post_text: z.string().max(1800).nullable(),
 })
 
-const SYSTEM = [
+// voice-v1 is the only wording so far (2026-11-08). Kept on each transcription, and pinned in test/prompt-revisions.test.ts.
+export const VOICE_PROMPT_REV = 'voice-v1'
+
+export const VOICE_SYSTEM = [
   'You transcribe a screenshot Krish saved of a social post, usually LinkedIn, because he admires how the writer writes.',
   'Return the writer\'s name, their headline, and the post\'s own words exactly as the image shows them, in order, line breaks kept as new lines.',
   'Leave out the app\'s chrome (times, counts, buttons, other people\'s comments). If the screenshot holds more than one post, transcribe the first whole one.',
@@ -36,7 +39,7 @@ export interface VoiceFolderDeps {
   llm?: Llm | null
 }
 
-function voiceEvidence(f: DriveFile, read: z.infer<typeof Read> | null, model: string | null): Evidence {
+function voiceEvidence(f: DriveFile, read: z.infer<typeof VoiceReadSchema> | null, model: string | null): Evidence {
   const writer = read?.writer?.trim() || null
   const firstLine = read?.post_text?.split('\n').map(s => s.trim()).find(Boolean) ?? null
   return {
@@ -46,7 +49,7 @@ function voiceEvidence(f: DriveFile, read: z.infer<typeof Read> | null, model: s
     excerpt: clip(read?.post_text ?? null, 1800),
     meta: {
       folder: 'voice_inspiration', mime: f.mimeType, file: f.name, writer, headline: read?.headline ?? null,
-      transcribed_by: read ? model : null,
+      transcribed_by: read ? model : null, ...(read ? { prompt_rev: VOICE_PROMPT_REV } : {}),
     },
     venture: folderVenture(DRIVE.voiceInspiration),
   }
@@ -58,13 +61,13 @@ export async function collectVoiceFolder(google: Pick<Google, 'listFolder' | 'th
   const fresh = files.filter(f => !deps.known?.has(`${VOICE_REF}${f.id}`)).slice(0, MAX_PER_RUN)
   const out: Evidence[] = []
   for (const f of fresh) {
-    let read: z.infer<typeof Read> | null = null
+    let read: z.infer<typeof VoiceReadSchema> | null = null
     let model: string | null = null
     if (deps.llm && f.mimeType.startsWith('image/')) {
       const img = await google.thumbnail(f, 1600).catch(() => null)
       if (img) {
         const r = await deps.llm.structured({
-          schema: Read, system: SYSTEM, maxTokens: 2000,
+          schema: VoiceReadSchema, system: VOICE_SYSTEM, maxTokens: 2000,
           content: [
             { type: 'image', source: { type: 'base64', media_type: img.mime as 'image/jpeg' | 'image/png' | 'image/webp', data: img.bytes.toString('base64') } },
             { type: 'text', text: 'Transcribe this saved post.' },

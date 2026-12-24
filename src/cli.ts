@@ -24,11 +24,12 @@ import { machineStillShas, understandCards } from './tag/understand.ts'
 import type { DriveFile } from './google.ts'
 import { explainPending } from './explain/whys.ts'
 import { extractSignals, patternsOf } from './signal/extract.ts'
-import { distil } from './distil/claims.ts'
+import { distil, DISTIL_PROMPT_REV } from './distil/claims.ts'
 import { capSkips, readChainCap } from './chainCap.ts'
 import { propose, readThroughput, syncDecisions } from './publish/propose.ts'
 import { score } from './score/scoreboard.ts'
 import { readNorthStar } from './score/northStar.ts'
+import { readTagger } from './score/tagger.ts'
 import { githubApi } from './publish/harness.ts'
 import { repeatedCorrections, repeatCounts, repeatEnvelopes, sendRepeats } from './publish/repeats.ts'
 import { recordRepeatChecks } from './publish/repeatStandards.ts'
@@ -359,6 +360,8 @@ async function daily(ctx: Ctx, cfg: ReturnType<typeof loadConfig>, now: Date): P
   // After his decisions are synced, so a rule he turned down today is out of today's reading. A reading that fails is
   // a problem and leaves no number: never a 0.
   try { Object.assign(ctx.counts, await readNorthStar(ctx.db)) } catch (err) { ctx.problems.push(`north star: ${(err as Error).name}`) }
+  // How the tagger's guesses compare with his answers, and whether it still names more than one route (src/score/tagger.ts).
+  try { Object.assign(ctx.counts, await readTagger(ctx.db)) } catch (err) { ctx.problems.push(`tagger: ${(err as Error).name}`) }
   return finish(ctx, Number(ctx.counts.seen ?? 0))
 }
 
@@ -369,7 +372,8 @@ async function weekly(ctx: Ctx, now: Date): Promise<{ status: RunStatus; reason:
   if (ctx.llm) {
     const d = await distil(ctx.db, staged(ctx.llm, 'distil'), ctx.runId, !ctx.dry)
     Object.assign(ctx.counts, { distil_whys: d.whys, drafted: d.drafted, resolved: d.resolved, claims: d.written, distil_repaired: d.repaired,
-      distil_ventures: d.ventures, distil_ventures_skipped: d.skipped, distil_calls: d.calls, distil_splits: d.splits })
+      distil_ventures: d.ventures, distil_ventures_skipped: d.skipped, distil_calls: d.calls, distil_splits: d.splits,
+      distil_rev: DISTIL_PROMPT_REV })
     if (d.failed) ctx.problems.push(`distil: the model answer was refused, cut off or unparsed (${d.failures.join(', ')})`)
     if (d.failures.length) ctx.counts.distil_failures = d.failures.join(', ')
   }
@@ -604,7 +608,7 @@ async function main(): Promise<void> {
 
   log({ stage: 'run', job: `taste_${job}`, status: outcome.status, dry_run: dry, ...ctx.counts })
   // Which stages had a problem, by their fixed names only; the messages stay out of the public log.
-  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|north star|retro)/.exec(p)?.[1] ?? 'other'))] }))
+  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|north star|tagger|retro)/.exec(p)?.[1] ?? 'other'))] }))
   if (dry && args.includes('--preview')) {
     // Readable, so local only: preview/ is gitignored and never uploaded.
     mkdirSync('preview', { recursive: true })

@@ -96,7 +96,11 @@ live in content-engine and change only by its migrations.
 
 - [`AGENTS.md`](AGENTS.md): the rules every change keeps.
 - [`NOW.md`](NOW.md): where it is right now.
+- [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md): the outcome, the number and what counts toward it.
 - [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md): every stage in detail, the schema, setup and the backstop.
+- [`docs/TWO_WAY.md`](docs/TWO_WAY.md): the contract for posting to the ledger and reading from it.
+- [`docs/QUALITY_MANUAL.md`](docs/QUALITY_MANUAL.md): what good means for each part, how it is checked and how to raise it. Read it before you change how a part reads, drafts or proposes.
+- [`docs/HARNESS_CONTEXT.md`](docs/HARNESS_CONTEXT.md): the operating context ai-harness generates for this repository.
 - [`docs/history/`](docs/history/): design records and older status, kept for reference.
 
 The repository is public. Nothing Krish said is committed or logged; logs carry counts only.

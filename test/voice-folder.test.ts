@@ -38,7 +38,7 @@ describe('the voice folder', () => {
     expect(e).toMatchObject({ source: 'drive_cold', sourceRef: `${VOICE_REF}aSyntheticFile01`, lane: 'voice', attribution: 'krish_action', polarity: 'likes', venture: 'mindmake' })
     expect(e.title).toBe('Synthetic Writer: A first line that makes the claim.')
     expect(e.excerpt).toContain('Then the proof.')
-    expect(e.meta).toMatchObject({ folder: 'voice_inspiration', writer: 'Synthetic Writer', transcribed_by: 'stand-in' })
+    expect(e.meta).toMatchObject({ folder: 'voice_inspiration', writer: 'Synthetic Writer', transcribed_by: 'stand-in', prompt_rev: 'voice-v1' })
     expect(calls).toHaveLength(1)
   })
 

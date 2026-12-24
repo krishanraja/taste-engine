@@ -23,7 +23,7 @@ export function safeFields(fields: Record<string, unknown>): Record<string, unkn
     // venture_mismatch is the proof a dry run gives that the code and the backfill agree, so a dry run's log shows it.
     // The harness job's repeat counters (src/publish/repeats.ts, repeatStandards.ts) were dropped here until 2026-12-19,
     // so its log said status ok and nothing else: whether it read, wrote or sent anything could not be told from it.
-    const counter = /^(seen|new|items|explain|distil|score|evidence|cues|signals|rejections|reports|venture|meter|retro|repeat|repeated|north_star)_[a-z_]+$/.test(k) && typeof v === 'number'
+    const counter = /^(seen|new|items|explain|distil|score|evidence|cues|signals|rejections|reports|venture|meter|retro|repeat|repeated|north_star|tagger)_[a-z_]+$/.test(k) && typeof v === 'number'
     if (!ALLOWED.has(k) && !counter) continue
     if (typeof v === 'number' || typeof v === 'boolean') out[k] = v
     else if (typeof v === 'string') out[k] = v.length <= 80 ? v : `${v.slice(0, 77)}...`
