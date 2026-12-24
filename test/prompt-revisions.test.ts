@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { CUE_PROMPT_REV, CUE_SYSTEM, CueGuessSchema } from '../src/collect/feedbackCues.ts'
+import { VOICE_PROMPT_REV, VOICE_SYSTEM, VoiceReadSchema } from '../src/collect/voiceFolder.ts'
 import { ClaimSchema, DISTIL_PROMPT_REV, DISTIL_SYSTEM } from '../src/distil/claims.ts'
 import { EXPLAIN_PROMPT_REV, EXPLAIN_SYSTEM, WhySchema } from '../src/explain/whys.ts'
 import { contentHash } from '../src/hash.ts'
@@ -29,6 +30,7 @@ const READERS: Record<string, { rev: string; system: unknown; schema: z.ZodType 
   distil: { rev: DISTIL_PROMPT_REV, system: DISTIL_SYSTEM, schema: ClaimSchema },
   floor: { rev: FLOOR_PROMPT_REV, system: floorPrompts, schema: FloorSchema },
   cues: { rev: CUE_PROMPT_REV, system: CUE_SYSTEM, schema: CueGuessSchema },
+  voice: { rev: VOICE_PROMPT_REV, system: VOICE_SYSTEM, schema: VoiceReadSchema },
 }
 
 const KNOWN: ReadonlyArray<readonly [reader: string, rev: string, hash: string]> = [
@@ -38,6 +40,7 @@ const KNOWN: ReadonlyArray<readonly [reader: string, rev: string, hash: string]>
   ['distil', 'distil-v3', '3b917ee2a2f74e43e9336314208fb233'],
   ['floor', 'floor-v2', 'e82d8c9a51685d816161db7a7f94bf8b'],
   ['cues', 'cues-v1', 'e2ce18fc391c511b3a666aed4ac71d91'],
+  ['voice', 'voice-v1', '7abf1c5450933d5145dd74762a69aae1'],
 ]
 
 describe('a changed prompt takes a new revision', () => {
@@ -46,7 +49,7 @@ describe('a changed prompt takes a new revision', () => {
     expect(KNOWN.some(([r, v, h]) => r === reader && v === rev && h === hash), [
       `The ${reader} prompt or answer shape is not the one recorded for ${rev} (it is now ${hash}).`,
       'Give it a new revision and add a line to KNOWN. A new tagger, signals or floor revision reads everything it covers again and costs model calls.',
-      'If the change cannot alter an answer, add a second line for the same revision and say why in the commit.',
+      'If the change cannot alter an answer (a library that writes the same shape another way), add a second line for the same revision and say why in the commit.',
     ].join('\n')).toBe(true)
   })
 })
