@@ -2,7 +2,7 @@
 
 **What this repository makes.** A ledger of Krish's taste: his words, the reasons read from them, the rules he approves and the floor of what he rejects. Every maker in the fleet reads the last two.
 
-**What 11 out of 10 means.** Freeze 100 cards and drafts he has already judged, with his verdicts hidden. A new version of the tagger or the distiller must call at least 80 right and give his stated reason on at least 60 before it ships. Then he sees 20 pairs from one maker, one of each pair made with his approved rules, and the ruled one must win 14. A rule he rewords, or a pair the rules lose, joins the frozen set. All four numbers are proposals; Krish has set none of them.
+**What 11 out of 10 means.** Freeze 100 cards and drafts he has already judged, with his verdicts hidden. A new version of the tagger or the distiller must call at least 80 right and give his stated reason on at least 60 before it ships. Then he sees 20 pairs from one maker, one of each pair made with his approved rules, and the ruled one must win 14. A rule he rewords, or a pair the rules lose, joins the frozen set. These numbers are proposals; Krish has set none of them.
 
 **Where it stands, 24 December 2026.** That set does not exist, so nobody knows how often a tag or a claim is right. The number says 50 approved against a target of 40 by 22 February 2027, and 48 of those are groups of rejection standards ([NOW.md](../NOW.md)). The makers read 4 taste rules. Krish last decided one on 24 November, and the weekly job that drafts them has not finished a run since 28 November.
 
@@ -13,7 +13,7 @@
 3. Prove it with the named check. Where the check misses the bar, use the named judge.
 4. Write the reading back into **Last result** with its date. If something got through, add a row to the misses table.
 
-This page is public. Never write what a rule says, what Krish typed, or how many items wait in a private queue. "Read live" means the fact is only in the shared database.
+This page is public. Add nothing Krish typed, no wording of a rule and no size of a private queue unless this repository already publishes it. "Read live" means the fact is only in the shared database.
 
 ## The parts
 
@@ -25,7 +25,7 @@ This page is public. Never write what a rule says, what Krish typed, or how many
 - **Check.** Blocks the merge: `pnpm test` runs `test/propose.test.ts` and `test/pipeline.int.test.ts`. They hold the limit of three proposals a week, that the engine never decides, and that the two kinds of approval are counted apart. They do not show that a maker used a rule.
 - **Judge.** Krish, on each proposal. Nothing here may approve for him.
 - **Last result.** 22 December: 2 taste rules and 48 floor groups for Make Your Mind Up, 2 older rules with no venture, 15 rules waiting for him (NOW.md).
-- **Raise it.** Krish answers the 7 open Make Your Mind Up rules. Then give one maker the same brief with and without the rules, and record which he picks.
+- **Raise it.** Krish answers the 7 open Make Your Mind Up rules. Then give one maker the same brief with and without the rules, and record which he picks. Each draft is a paid model call.
 - **Stop when.** A rule he approved changes nothing in ten pieces. Ask him to retire it.
 
 ### The rejection floor
@@ -55,10 +55,10 @@ This page is public. Never write what a rule says, what Krish typed, or how many
 - **Bar.** Taste and creative preference only. Words filed as his are his, character for character, with where and when he typed them.
 - **Good.** "The captions are misaligned and the font is tacky" in [the posting contract](TWO_WAY.md): kept whole as taste, and filed for the auditor too.
 - **Bad.** 23 November: 109 defects had to be moved out of the rejection floor. Three days later 19 session reports were found to be no taste at all (b557277, 0e84efd, [log](history/LOG.md)).
-- **Check.** Blocks the merge: `pnpm test` runs `test/report-sort.test.ts`, `test/defects.test.ts` and `test/session-reports.test.ts`. They use invented reports. A report worded in a way no rule expects can still be sorted wrongly.
+- **Check.** Blocks the merge: `pnpm test` runs `test/report-sort.test.ts`, `test/defects.test.ts` and `test/session-reports.test.ts`. They use invented reports. A report worded in a way no rule expects can still be sorted wrongly, and nothing compares a transcription from his voice folder with its screenshot.
 - **Judge.** The internal auditor, which reads what was sent away from taste. Nobody is set to read what stayed.
 - **Last result.** Dry run of 26 November: 677 reports read, 19 left taste, 64 stayed as mixed.
-- **Raise it.** Read the reports filed since then that name both a problem and a judgement, and mark each one right or wrong by hand. Turn each wrong one into an invented example in `test/report-sort.test.ts`.
+- **Raise it.** Read the reports filed since 26 November that name both a problem and a judgement, and mark each one right or wrong by hand. Turn each wrong one into an invented example in `test/report-sort.test.ts`.
 - **Stop when.** A read of 50 recent reports finds none misfiled.
 
 ### Card tagger
@@ -68,7 +68,7 @@ This page is public. Never write what a rule says, what Krish typed, or how many
 - **Bad.** 17 November: it had treated his own notes as a hint. "If I put actual feedback in the inspiration board as to why I like something, that is not really a guess is it?" (`src/tag/items.ts`).
 - **Check.** Blocks the merge: `pnpm test` runs `test/tag-items.test.ts`, `test/style.test.ts`, `test/prompt-revisions.test.ts` and the tagger suite in `test/pipeline.int.test.ts`. They prove the plumbing and that the reading below counts correctly. No merge waits for the reading.
 - **Judge.** Krish, by the route and the reason he picks. He sees the guess first, so agreement flatters it.
-- **Last result.** Never measured. The daily run has recorded it since this change: `tagger_routes_right` of `tagger_routes_judged`, beside `tagger_routes_right_if_constant`. Read live: `content_engine_runs`, job `taste_daily`.
+- **Last result.** Never measured. The first daily run after the change of 24 December records it: `tagger_routes_right` of `tagger_routes_judged`, beside `tagger_routes_right_if_constant`. Read live: `content_engine_runs`, job `taste_daily`.
 - **Raise it.** Read `tagger_lately_routes` first. If it is 1, the last 20 guesses all named one route: open those cards before touching the prompt. Then compare the reading with the constant one. A new revision reads every card again, at most 60 a day, and each is a paid call.
 - **Stop when.** It beats the constant by 20 points on 50 cards.
 
