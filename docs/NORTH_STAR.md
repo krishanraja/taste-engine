@@ -3,9 +3,9 @@
 Status: set (Ruling, Krish, 2026-11-29: he asked Claude to set it: "you set 3").
 Owner: Krish Raja
 
-Serves: the goal "The company runs without him" in Krish's goals (ai-harness `state/goals.yaml`), and through it the Ikigai's creative work: every maker in the fleet works from Krish's approved taste and his rejection floor, so he never explains his taste twice and a rejected mistake never returns.
+Serves: the goal "Mindmake runs from day to day without him", which is one of Krish's goals (they are kept in ai-harness `state/goals.yaml`). It remembers what Krish likes and dislikes, so that he never has to explain his taste twice. The goal comes from this line of his Ikigai, which is his written purpose, in his own words: "A company he owns, delivered through the room."
 
-Job: hold what Krish likes and rejects, so no maker asks twice.
+Job: remember what Krish likes and what he rejects, so that no person or AI tool making something for him has to ask twice.
 
 Krish never explains his taste twice: every maker in the fleet works from rules he approved, in his own words.
 
