@@ -1,3 +1,0 @@
-Status: The two lines in the North Star file that say which of Krish's goals this project helps, and what the project is for, are now plain sentences that make sense to someone who has never seen it. The North Star, its number, target and date are unchanged.
-Next: Krish answers the 7 open Make Your Mind Up taste rules in Control Center (approve, reword or reject each). Proof: none of the 7 is still `proposed` in `mindmake_studio_learning_proposals`, and the next daily run's `north_star_taste_rules` is higher than 2.
-North Star check (2026-12-25): recalibration proposed. The source counts rejection floor groups as taste rules, so the target of 40 was already met when it was set, while the makers read 4 taste rules.
