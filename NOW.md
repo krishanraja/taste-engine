@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/taste-engine
 product: taste-engine (the taste ledger)
-as_of: 2026-12-24
+as_of: 2026-12-25
 head: 6be5686
 lifecycle: live
 production_url: none
@@ -22,10 +22,11 @@ The taste ledger (called Inspiration House, `inspirationhouse`, until its rename
 
 Krish, and every writer and maker in the fleet: output gets closer to his taste each week only through rules he approved, keyed by venture. An unanswered proposal helps nobody, so the lever here is his decision.
 
-## Where it is right now (as of 2026-12-24)
+## Where it is right now (as of 2026-12-25)
 
 <!-- north-star-state {"week_of":"2026-12-21","week_target":null,"current":50,"current_as_of":"2026-12-21","current_source":"content-engine mindmake_studio_learning_proposals, status approved or corrected, decided_by Krish, venture publication, cumulative (read-only query, 2026-12-21)","urgency":5,"urgency_reason":"no movement for 27 days (last decision 2026-11-24); the count of 50 is 48 rejection floor groups and 2 taste rules"} --> **North Star number: U5, stalled.** Taste rules Krish has approved that the makers read: 50 by the source as written, against 40 by 22 February 2027, but 48 of those are groups of rejection standards and 2 are taste rules. Two older rules filed without a venture bring what `get_approved_taste` serves to 4. Krish last decided one on 24 November 2026, five days before the target was set. The next decision is the only thing that moves it.
 
+- The North Star file now names the goal of Krish's that this repository serves, and says in one line what the repository is there to do. Its North Star, number, target and date are unchanged. (2026-12-25)
 - `docs/QUALITY_MANUAL.md` says what good means for each live part, how it is checked and how to raise it, and every pull request checks that the paths and checks it names are real. A model prompt can no longer change under its old revision without failing the pull request, and the weekly run records the distiller's revision. The daily run now counts how the tagger's guesses compare with Krish's answers and whether its last 20 all named one route; the first reading comes from the next daily run after this merges. (2026-12-24)
 - The daily run now reads this engine's North Star itself. The recorded run of 22 December printed 50 approved: 2 taste rules and 48 rejection floor decisions, with 2 more taste rules that carry no venture. A run that GitHub cuts off is recorded as failed with its model cost counted; none has been cut off since that was added. What moves the number is still Krish's answers to the open taste rules. (2026-12-22)
 - **15 taste rules are waiting for Krish's yes, no or reword:** 7 for Make Your Mind Up, 5 for Heartside, 3 for Mindmake. (2026-12-22)
@@ -46,13 +47,13 @@ Krish, and every writer and maker in the fleet: output gets closer to his taste 
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-24): Krish answers the 7 open Make Your Mind Up taste rules in Control Center (approve, reword or reject each). Proof: none of the 7 is still `proposed` in `mindmake_studio_learning_proposals`, and the next daily run's `north_star_taste_rules` is higher than 2.
+- Next (2026-12-25): Krish answers the 7 open Make Your Mind Up taste rules in Control Center (approve, reword or reject each). Proof: none of the 7 is still `proposed` in `mindmake_studio_learning_proposals`, and the next daily run's `north_star_taste_rules` is higher than 2.
 - Then Krish answers the 3 Mindmake rules, which gives its makers their first approved taste. The 5 Heartside rules stay open while Heartside is paused (Krish, 2026-12-20); they come back when Krish lifts the pause.
 - Any session, on or after 26 December: confirm the weekly run ends with `"job":"taste_weekly","status":"ok"`. If it fails, read that run's `counts.distil_failures`; if it says `max_tokens`, split that venture's whys into two calls.
 - Waiting on Krish: whether the number counts only taste rules (4 today) or keeps counting floor groups with a higher target. Not yet filed on Krish's actions ledger.
 - Waiting on Krish: approval of the content-engine migration that lets `spoken_rules` into the ledger. Not yet filed on Krish's actions ledger.
 - Any session, when a workflow passes `SUPABASE_PROJECT_REF` from a repository variable: drop the default in `src/config.ts` and the test's allowance.
-- North Star check (2026-12-24): recalibration proposed. The source counts rejection floor groups as taste rules, so the target of 40 was already met when it was set, while the makers read 4 taste rules.
+- North Star check (2026-12-25): recalibration proposed. The source counts rejection floor groups as taste rules, so the target of 40 was already met when it was set, while the makers read 4 taste rules.
 
 ## Read next
 
