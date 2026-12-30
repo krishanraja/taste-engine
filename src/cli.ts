@@ -388,7 +388,7 @@ async function daily(ctx: Ctx, cfg: ReturnType<typeof loadConfig>, now: Date): P
   ctx.counts.retired = s.retired
   // After his decisions are synced, so a rule he turned down today is out of today's reading. A reading that fails is
   // a problem and leaves no number: never a 0.
-  try { Object.assign(ctx.counts, await readNorthStar(ctx.db)) } catch (err) { ctx.problems.push(`north star: ${(err as Error).name}`) }
+  try { Object.assign(ctx.counts, await readNorthStar(ctx.db, now)) } catch (err) { ctx.problems.push(`north star: ${(err as Error).name}`) }
   // How the tagger's guesses compare with his answers, and whether it still names more than one route (src/score/tagger.ts).
   try { Object.assign(ctx.counts, await readTagger(ctx.db)) } catch (err) { ctx.problems.push(`tagger: ${(err as Error).name}`) }
   return finish(ctx, Number(ctx.counts.seen ?? 0))

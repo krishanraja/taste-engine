@@ -14,6 +14,7 @@ import { reportedDislikes } from '../src/rejection/arrivals.ts'
 import { JUDGE_REV, judgePending, readConflicts, type JudgeAnswer } from '../src/judge/judge.ts'
 import { judgementsThere } from '../src/judge/held.ts'
 import { SITTING_MAX, eligibleSql, propose, type Eligible } from '../src/publish/propose.ts'
+import { readNorthStar } from '../src/score/northStar.ts'
 
 // The judge and everything that reads it, against a real Postgres with content-engine's real migrations and a stub in
 // place of the model. Synthetic rows only: nothing here is anything Krish said or any real report. TASTE_MIGRATION is
@@ -152,6 +153,7 @@ run('before the judge\'s migration is applied', () => {
     expect(await reportedDislikes(db)).toEqual([])
     expect(await db.query(eligibleSql(false))).toEqual([])
     expect(await propose(db, new Date(day(10)), false)).toMatchObject({ eligible: 0, conflicts: 0, shared: 0, sitting: 0 })
+    expect(await readNorthStar(db, new Date(day(10)))).toMatchObject({ north_star_no_reading: 1 })
   })
 })
 

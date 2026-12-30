@@ -201,10 +201,37 @@ run('the whole loop, on a real database', () => {
     await add({ source: 'taste_ledger', venture: 'publication' }, 'rejected')
     // The two claims approved above, one of them since retired: it is no longer read, so it is not counted.
     await client.query(`update taste_claims set status = 'retired' where kind = 'subject'`)
-    expect(await readNorthStar(db)).toEqual({ north_star_approved: 4, north_star_taste_rules: 2, north_star_floor_decisions: 2, north_star_no_venture: 1 })
+    // His answer to two instructions that contradict is no rule a maker writes from, so it is never counted as one.
+    await add({ source: 'taste_in_force_conflict', venture: 'publication' })
+    // Nothing published in the window: the share has no reading, never a 0.
+    expect(await readNorthStar(db, new Date(day(22)))).toMatchObject({
+      north_star_approved: 4, north_star_taste_rules: 2, north_star_floor_decisions: 2, north_star_no_venture: 1,
+      north_star_published_28d: 0, north_star_no_reading: 1,
+    })
+    expect(await readNorthStar(db, new Date(day(22)))).not.toHaveProperty('north_star_first_time_pct')
     await client.query('rollback')
   })
 
+  it('reads the number: the share of pieces published in 28 days with no correction of his', async () => {
+    await client.query('begin')
+    const piece = async (publishedAt: string | null) => (await client.query(
+      `insert into content_ideas (published_at, idea, state) values ($1, 'synthetic piece', 'published') returning id::text`, [publishedAt])).rows[0].id as string
+    const [clean, edited, reported, old, unpublished] = [await piece(day(20)), await piece(day(18)), await piece(day(12)), await piece('2026-08-01T12:00:00Z'), await piece(null)]
+    // His own edit of one, a standing dislike in his words that names another, and corrections outside the window.
+    await client.query(`insert into content_edit_events (actor, action, occurred_at, subject_table, subject_id) values
+      ('Krish', 'manual_edit', $1, 'content_ideas', $2), ('Krish', 'manual_edit', $1, 'content_ideas', $3),
+      ('Krish', 'approved', $1, 'content_ideas', $4), ('Cleo', 'manual_edit', $1, 'content_ideas', $4)`, [day(21), edited, old, clean])
+    await writeEvidence(db, [{
+      source: 'session_report', sourceRef: 'report:synthetic-piece', occurredAt: day(13), attribution: 'krish_words', polarity: 'dislikes',
+      lane: 'production', layer: null, title: 'synthetic piece', excerpt: 'synthetic: the captions sit too low',
+      meta: { subject_ref: `piece:${reported}`, said_where: 'a synthetic session' }, venture: 'publication',
+    }], runId)
+    const r = await readNorthStar(db, new Date(day(22)))
+    expect(r).toMatchObject({ north_star_published_28d: 3, north_star_corrected_28d: 2, north_star_first_time_28d: 1, north_star_first_time_pct: 33 })
+    expect(r).not.toHaveProperty('north_star_no_reading')
+    expect(unpublished).toBeTruthy()
+    await client.query('rollback')
+  })
 
   it('records a run GitHub cut off as failed, once, and never beside the row the run wrote itself', async () => {
     await client.query('begin')
