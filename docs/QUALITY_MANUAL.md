@@ -20,7 +20,7 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 ### What each thing he said was about
 
 - **Bar.** Every thing he typed says what it was about, what he liked or disliked and why, each phrase his own words exactly. Words with no subject are held and count toward nothing. A bare yes and text he did not type are never taste.
-- **Good.** The invented cases in `test/judge.test.ts`: a subject the reader made up is dropped and the row is held; a subject the session sent makes it `anchored`.
+- **Good.** The invented cases in `test/judge.test.ts`: a subject the reader made up is dropped and the row is held; a subject the session sent makes it `anchored`; a subject the reader names from a session's title is filed as its guess and makes it `partial`.
 - **Bad.** 30 December: 96 of 837 session reports said what they were about. Bare approvals and text another AI wrote were on file as his words.
 - **Check.** Blocks the merge: `pnpm test` runs `test/judge.test.ts`, `test/judge-rules.test.ts`, `test/judge.int.test.ts` and `test/prompt-revisions.test.ts`. They hold the fixed rules, whose words are whose (against the database's own check), the grade, and that a held row counts toward no why, signal, claim or floor record. They do not show that the reader's verdict is right.
 - **Judge.** Nobody yet. A wrong reading is seen when an in-force instruction reaches him in the sitting or a maker.

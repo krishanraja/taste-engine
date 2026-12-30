@@ -536,3 +536,86 @@ run('the exam, on a real database', () => {
     expect(seen).toHaveLength(5)
   })
 })
+
+// Context recovered later for reports that were filed with no subject: a subject matched to the conversation he said it
+// in, or only the title of that session and the titles of the work it made. Synthetic rows only.
+run('context recovered for reports filed with no subject, on a real database', () => {
+  let client: pg.Client
+  let db: Db
+  const id: Record<string, string> = {}
+  beforeAll(async () => { ({ client, db } = await freshSchema([...listed, judgementsMigration(listed)])) }, 60_000)
+  afterAll(async () => { await client?.end() })
+
+  const RECOVERED = [
+    { key: 'exact', body: 'synthetic: this one is too busy', at: day(3),
+      meta: { about: { kind: 'piece', label: 'A synthetic carousel', part: 'cover', origin: 'transcript' }, shown: 'A synthetic reply about a cover',
+        recovered: { from: 'archive', at: '2026-12-30' } } },
+    { key: 'title', body: 'synthetic: this is still wrong', at: day(4),
+      meta: { session_title: 'Synthetic carousel cover, second pass', recovered: { from: 'session_title', at: '2026-12-30' } } },
+    { key: 'work', body: 'synthetic: that part drags every time', at: day(5),
+      meta: { session_work: ['Redraw the synthetic closing card', 'Tidy a synthetic file'], recovered: { from: 'session_work', at: '2026-12-30' } } },
+    { key: 'unnamed', body: 'synthetic: it feels flat to me', at: day(6),
+      meta: { session_title: 'Synthetic carousel cover, second pass', recovered: { from: 'session_title', at: '2026-12-30' } } },
+    { key: 'invented', body: 'synthetic: it looks cheap to me', at: day(7),
+      meta: { session_title: 'Synthetic carousel cover, second pass', recovered: { from: 'session_title', at: '2026-12-30' } } },
+  ] as const
+  const SAYS: Record<string, Partial<JudgeAnswer>> = {
+    'too busy': { verdict: 'disliked', disliked: 'too busy', about: 'a subject the reader made up' },
+    'still wrong': { verdict: 'disliked', disliked: 'still wrong', about: 'the synthetic carousel cover', about_kind: 'piece' },
+    'drags every time': { verdict: 'disliked', disliked: 'drags every time', about: 'the closing card', about_kind: 'asset' },
+    'feels flat': { verdict: 'disliked', disliked: 'feels flat' },
+    'looks cheap': { verdict: 'disliked', disliked: 'looks cheap', about: 'the launch video', about_kind: 'piece' },
+  }
+  const seen: string[] = []
+  const llm: Llm = { model: 'stub-reader', structured: async args => {
+    const text = (args.content[0] as { text: string }).text
+    seen.push(text)
+    const data: JudgeAnswer = {
+      kind: 'taste', verdict: 'none', about: null, about_kind: null, part: null, liked: null, disliked: null, wanted: null,
+      why_his: null, why_guess: null, standing: 'unknown', instruction: null, sense: null, topic: null,
+      ...SAYS[Object.keys(SAYS).find(k => text.includes(k))!],
+    }
+    return { failure: null, model: 'stub-reader', data: data as never }
+  } }
+  const judgement = async (key: string) => (await client.query(
+    `select about_kind, about_ref, about_label, about_origin, shown, verdict, disliked, grade from taste_judgements
+     where evidence_id = $1 and superseded_at is null`, [id[key]])).rows[0]
+
+  it('files the reports, whose words stay as they were sent', async () => {
+    for (const [i, r] of RECOVERED.entries()) {
+      await client.query(
+        `insert into taste_reports (kind, body, said_where, said_at, lane, polarity, session_ref, repository, surface, emitter_id, client_report_id, venture, meta)
+         values ('krish_words', $1, 'a synthetic session', $2, 'production', 'dislikes', 'synthetic-session', 'krishanraja/content-engine', 'cloud', 'synthetic-emitter', $3, 'publication', $4)`,
+        [r.body, r.at, `synthetic-recovered-${String(i).padStart(4, '0')}`, JSON.stringify(r.meta)])
+    }
+    expect(await syncReports(db, runId, { write: true })).toMatchObject({ read: 5, words: 5 })
+    for (const r of RECOVERED) {
+      id[r.key] = (await client.query(`select id::text from taste_evidence where source = 'session_report' and excerpt = $1`, [r.body])).rows[0].id
+    }
+  })
+
+  it('anchors a subject matched to the conversation, and takes one named from a title or the work only as a guess', async () => {
+    const r = await judgePending(db, llm, runId, { write: true })
+    expect(r).toMatchObject({ pending: 5, byRule: 0, asked: 5, failed: 0, judged: 5, anchored: 1, partial: 2, unanchored: 2, setAside: 0, refused: 0 })
+    // Only the subject neither his words nor the title hold is dropped. The one made up beside a given subject is not read.
+    expect(r.phrasesDropped).toBe(1)
+    expect(await judgement('exact')).toMatchObject({ about_kind: 'piece', about_label: 'A synthetic carousel', about_origin: 'transcript',
+      shown: 'A synthetic reply about a cover', disliked: 'too busy', grade: 'anchored' })
+    expect(await judgement('title')).toMatchObject({ about_kind: 'piece', about_ref: null, about_label: 'the synthetic carousel cover',
+      about_origin: 'model_guess', disliked: 'still wrong', grade: 'partial' })
+    expect(await judgement('work')).toMatchObject({ about_kind: 'asset', about_label: 'the closing card', about_origin: 'model_guess', grade: 'partial' })
+    expect(await judgement('unnamed')).toMatchObject({ about_kind: null, about_label: null, about_origin: 'none', disliked: 'feels flat', grade: 'unanchored' })
+    expect(await judgement('invented')).toMatchObject({ about_label: null, about_origin: 'none', grade: 'unanchored' })
+  })
+
+  it('shows the reader the title and the work, and stores neither', async () => {
+    expect(seen.find(t => t.includes('still wrong'))).toContain('The work session he said it in was titled: Synthetic carousel cover, second pass')
+    expect(seen.find(t => t.includes('drags every time'))).toContain('Work that session made around then: Redraw the synthetic closing card; Tidy a synthetic file')
+    expect(seen.find(t => t.includes('too busy'))).not.toMatch(/The work session|Work that session/)
+    const kept = (await client.query(`select count(*)::int as n from taste_judgements j
+      where row_to_json(j)::text ~ 'second pass|Redraw the synthetic|Tidy a synthetic'`)).rows[0].n
+    expect(kept).toBe(0)
+    // The reports say what they said when they were filed.
+    expect((await client.query(`select body from taste_reports order by said_at`)).rows.map(x => x.body)).toEqual(RECOVERED.map(x => x.body))
+  })
+})

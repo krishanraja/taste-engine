@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Db } from '../src/db.ts'
 import type { Llm } from '../src/llm.ts'
 import {
-  JUDGE_LIMIT, JUDGE_REV, clearWithdrawn, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven, verbatim,
-  wordsOf, type InForce, type JudgeAnswer, type JudgeRow,
+  JUDGE_LIMIT, JUDGE_REV, JUDGE_SYSTEM, clearWithdrawn, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven,
+  supported, verbatim, wordsOf, type InForce, type JudgeAnswer, type JudgeRow,
 } from '../src/judge/judge.ts'
 import { safeFields } from '../src/log.ts'
 
@@ -56,6 +56,29 @@ describe('what a row was about', () => {
     const s = subjectGiven(row({ report_meta: { about: { kind: 'page', ref: 'https://example.org/p?token=abcdef123456', label: 'The page at someone@example.org' } } }))
     expect(s).toMatchObject({ ref: '[signed link]', label: 'The page at [email]' })
   })
+
+  // A report filed with no subject can have one added later, matched to the conversation he said it in. It says so.
+  it('keeps the origin of a subject recovered from the conversation he said it in', () => {
+    const about = { kind: 'piece', label: 'The chips carousel', part: 'The Cover' }
+    const recovered = row({ report_meta: { about: { ...about, origin: 'transcript' }, shown: 'An invented reply about a cover', recovered: { from: 'archive', at: '2026-12-30' } } })
+    expect(subjectGiven(recovered)).toEqual({ kind: 'piece', ref: null, label: 'The chips carousel', part: 'cover', origin: 'transcript' })
+    expect(resolve(recovered, answer(), 'm').judgement).toMatchObject({ about_label: 'The chips carousel', about_origin: 'transcript', grade: 'anchored' })
+    expect(settle(recovered, { kind: 'no_content', verdict: 'approval', grade: 'set_aside' })).toMatchObject({ about_origin: 'transcript' })
+  })
+
+  it('reads any other origin, or none, as what the session sent', () => {
+    const about = { kind: 'piece', label: 'The chips carousel' }
+    for (const origin of [undefined, null, 'session', 'source', 'model_guess', 'Transcript', 7]) {
+      expect(subjectGiven(row({ report_meta: { about: { ...about, origin } } }))?.origin).toBe('session')
+    }
+    expect(subjectGiven(row({ report_subject: 'An invented idea about chips', report_meta: { about: { origin: 'transcript' } } }))?.origin).toBe('session')
+  })
+
+  it('never takes a session\'s title, or the titles of its work, as the subject', () => {
+    const coarse = row({ report_meta: { session_title: 'Chips carousel cover', session_work: ['Redraw the chips cover'], recovered: { from: 'session_title', at: '2026-12-30' } } })
+    expect(subjectGiven(coarse)).toBeNull()
+    expect(settle(coarse, { kind: 'no_content', verdict: 'approval', grade: 'set_aside' })).toMatchObject({ about_label: null, about_kind: null, about_origin: 'none' })
+  })
 })
 
 describe('whose words are whose', () => {
@@ -78,6 +101,26 @@ describe('whose words are whose', () => {
     const his = ['ring me on +44 20 7946 0958 about the cover']
     expect(verbatim('ring me on +44 20 7946 0958', his)).toBeNull()
     expect(verbatim('about the cover', his)).toBe('about the cover')
+  })
+})
+
+describe('a subject the reader names from context', () => {
+  const his = ['too busy, strip it back']
+
+  it('stands only when every word that carries meaning is in his words or the context', () => {
+    expect(supported('the chips carousel cover', his, ['Chips carousel cover'])).toBe('the chips carousel cover')
+    expect(supported('the busy cover of the Carousel', his, [null, 'Chips carousel cover'])).toBe('the busy cover of the Carousel')
+    expect(supported('the launch video', his, ['Chips carousel cover'])).toBeNull()
+    expect(supported('the chips carousel thumbnail', his, ['Chips carousel cover'])).toBeNull()
+  })
+
+  it('is nothing with no context, with no word that carries meaning, or with anything secret-shaped', () => {
+    expect(supported('busy', his, [])).toBeNull()
+    expect(supported('busy', his, [null, null])).toBeNull()
+    expect(supported('the of', his, ['Chips carousel cover'])).toBeNull()
+    expect(supported(null, his, ['Chips carousel cover'])).toBeNull()
+    expect(supported('cover for someone@example.org', his, ['Cover for someone@example.org'])).toBeNull()
+    expect(supported(`cover ${'cover '.repeat(40)}`, his, ['Chips carousel cover'])).toBeNull()
   })
 })
 
@@ -104,6 +147,11 @@ describe('the grade', () => {
   it('is anchored when the session or the source says what it was about and he said what he thought', () => {
     expect(gradeOf(base)).toBe('anchored')
     expect(gradeOf({ ...base, about_origin: 'source' })).toBe('anchored')
+  })
+
+  it('is anchored when the subject was recovered from the conversation he said it in', () => {
+    expect(gradeOf({ ...base, about_origin: 'transcript' })).toBe('anchored')
+    expect(gradeOf({ ...base, about_origin: 'transcript', verdict: 'none' })).toBe('unanchored')
   })
 
   it('is partial when the subject is only read out of his own words', () => {
@@ -181,6 +229,84 @@ describe('what the reader\'s answer becomes', () => {
     const r = row({ source: 'title_verdicts', source_ref: 't1', title: 'An invented title', polarity: 'likes', excerpt: 'this is the one for the chips piece' })
     expect(resolve(r, answer({ verdict: 'none', part: null, disliked: null, wanted: null, why_his: null }), 'm').judgement)
       .toMatchObject({ verdict: 'liked', grade: 'anchored', about_origin: 'source' })
+  })
+
+  // Coarse recovery: a report from a session whose conversation cannot be read back carries only that session's title,
+  // or the titles of the work it made around then. Invented titles only.
+  const pointing = { excerpt: 'this is too busy, strip it back' }
+  const guess = { about: 'the chips carousel cover', about_kind: 'piece', disliked: 'too busy', wanted: 'strip it back', why_his: null } as const
+
+  it('takes a subject the reader names from the session\'s title as a guess, graded partial', () => {
+    const r = row({ ...pointing, report_meta: { session_title: 'Chips carousel cover', recovered: { from: 'session_title', at: '2026-12-30' } } })
+    const { judgement: j, dropped } = resolve(r, answer(guess), 'm')
+    expect(dropped).toBe(0)
+    expect(j).toMatchObject({ about_label: 'the chips carousel cover', about_kind: 'piece', about_ref: null, about_origin: 'model_guess', grade: 'partial',
+      shown: null, in_force: false })
+  })
+
+  it('takes one named from the work that session made in the same way', () => {
+    const r = row({ ...pointing, report_meta: { session_work: ['Redraw the chips carousel cover', 'Fix a typo'], recovered: { from: 'session_work', at: '2026-12-30' } } })
+    expect(resolve(r, answer(guess), 'm').judgement).toMatchObject({ about_label: 'the chips carousel cover', about_origin: 'model_guess', grade: 'partial' })
+  })
+
+  it('holds a row with only a session title when the reader names no subject: the title is never the subject', () => {
+    const r = row({ ...pointing, report_meta: { session_title: 'Chips carousel cover', session_work: ['Redraw the chips carousel cover'] } })
+    const { judgement: j, dropped } = resolve(r, answer({ ...guess, about: null, about_kind: null }), 'm')
+    expect(dropped).toBe(0)
+    expect(j).toMatchObject({ about_label: null, about_kind: null, about_origin: 'none', grade: 'unanchored' })
+    expect(JSON.stringify(j)).not.toContain('Chips carousel cover')
+    expect(JSON.stringify(j)).not.toContain('Redraw')
+  })
+
+  it('drops a subject the reader names that neither his words nor the context hold, and holds the row', () => {
+    const r = row({ ...pointing, report_meta: { session_title: 'Chips carousel cover' } })
+    const { judgement: j, dropped } = resolve(r, answer({ ...guess, about: 'the launch video' }), 'm')
+    expect(dropped).toBe(1)
+    expect(j).toMatchObject({ about_label: null, about_origin: 'none', grade: 'unanchored' })
+  })
+
+  it('keeps a subject that was given over anything the reader names from the session\'s title', () => {
+    const r = row({ ...pointing, report_meta: { about: { kind: 'draft', label: 'Cover direction B', origin: 'transcript' }, session_title: 'Chips carousel cover' } })
+    expect(resolve(r, answer(guess), 'm')).toMatchObject({ dropped: 0, judgement: { about_label: 'Cover direction B', about_origin: 'transcript', grade: 'anchored' } })
+  })
+
+  it('shows the reader the session\'s title and the work it made, each on its own line, on one line, cut and scrubbed', () => {
+    const r = row({ report_meta: {
+      shown: 'A cover with four images',
+      session_title: `Chips cover\nfor someone@example.org token=abcdef1234567890 ${'and more words '.repeat(20)}`,
+      session_work: ['Redraw the chips cover', `Send it to someone@example.org\twith password: hunter2hunter2 ${'x'.repeat(200)}`, 'Fix a typo', 'A fourth title that is left out'],
+    } })
+    const lines = renderRow(r).split('\n')
+    expect(lines.slice(0, 3)).toEqual([
+      '<said source="session_report" lane="production">', 'What it was about: not given', 'What he was looking at: A cover with four images'])
+    const title = lines[3]!
+    expect(title.startsWith('The work session he said it in was titled: Chips cover for [email] [credential] and more words')).toBe(true)
+    expect(Array.from(title.slice('The work session he said it in was titled: '.length)).length).toBeLessThanOrEqual(200)
+    const work = lines[4]!
+    expect(work.startsWith('Work that session made around then: Redraw the chips cover; Send it to [email] with [credential]')).toBe(true)
+    expect(work.endsWith('; Fix a typo')).toBe(true)
+    for (const part of work.slice('Work that session made around then: '.length).split('; ')) expect(Array.from(part).length).toBeLessThanOrEqual(160)
+    expect(lines[5]).toBe('Krish said: the cover is too busy, I want one image because nobody reads a busy cover')
+    expect(lines).toHaveLength(7)
+    const whole = lines.join('\n')
+    for (const secret of ['someone@example.org', 'abcdef1234567890', 'hunter2hunter2', 'A fourth title']) expect(whole).not.toContain(secret)
+  })
+
+  it('ignores a session title or a list of work that is not what it should be', () => {
+    for (const session_work of [null, 'Redraw the chips cover', 7, { 0: 'Redraw the chips cover' }, ['Redraw the chips cover', 7], [['Redraw the chips cover']], [], ['', '  ']]) {
+      const r = row({ ...pointing, report_meta: { session_work, session_title: ['Chips carousel cover'] } })
+      expect(renderRow(r)).not.toMatch(/Work that session made|The work session he said it in/)
+      // With no context left, a subject that is not his words is dropped as before.
+      expect(resolve(r, answer(guess), 'm')).toMatchObject({ dropped: 1, judgement: { about_label: null, grade: 'unanchored' } })
+    }
+    expect(renderRow(row({ report_meta: { session_title: '   ' } }))).not.toContain('The work session')
+  })
+
+  it('tells the reader what those lines are, and that a subject named from them is a guess', () => {
+    expect(JUDGE_SYSTEM).toContain('"The work session he said it in was titled"')
+    expect(JUDGE_SYSTEM).toContain('"Work that session made around then"')
+    expect(JUDGE_SYSTEM).toContain('a subject named this way is a guess')
+    expect(JUDGE_SYSTEM).toContain('If his words and that context do not support a subject, and none was given, about is null.')
   })
 
   it('shows the reader what was given and what he was looking at, and his words as his', () => {

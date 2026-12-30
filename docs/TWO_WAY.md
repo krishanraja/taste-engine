@@ -48,6 +48,11 @@ Krish, 2026-12-30). So send, with the words:
 They travel in the report's `meta` (`meta.about`, `meta.shown`, `meta.reader`, `meta.standing`). The older `subject`
 and `subject_ref` still name the subject when that is all a session has.
 
+A report's words are never edited after it is filed. Context recovered later may be added to its `meta`: a subject
+matched to the conversation he said it in (`meta.about` with `origin: "transcript"`, and `meta.shown`), or only the
+session's title (`meta.session_title`) and the titles of the work that session made around then (`meta.session_work`),
+with `meta.recovered` saying where it came from (`from`: `archive`, `session_title` or `session_work`) and on what day.
+
 Three things are never filed as his words:
 
 - **A bare yes or a pick** ("yes", "agreed", "A", "approve direction", "merge it"). Send what he said yes to as the
