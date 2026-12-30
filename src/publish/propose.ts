@@ -159,7 +159,7 @@ export function conflictQuestion(c: Conflict): string {
 }
 
 /** What a claim rests on, for the proposal: ids and labels, never his words. A label is shown only when the session
- *  or the source gave it; one the model read out of his own words would be a second quote. */
+ *  or the source gave it; one the model named is its guess, and where it quoted his words it would be a second quote. */
 interface RestsOn { evidence_id: string; source: string; said_on: string; kind: string | null; label: string | null; part: string | null }
 
 async function restsOn(db: Db, evidenceIds: string[], judged: boolean): Promise<RestsOn[]> {
