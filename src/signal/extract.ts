@@ -4,6 +4,7 @@ import { clip, countsAsSignal } from '../evidence.ts'
 import { renderItem } from '../explain/whys.ts'
 import { contentHash } from '../hash.ts'
 import type { Llm } from '../llm.ts'
+import { judgementsThere, signalHeldSql } from '../judge/held.ts'
 import { VOCAB_REV, isDimension, kindOf, slugOf, vocabLines, type SignalKind } from './vocab.ts'
 
 // Taste signals: each thing Krish said, broken into every separate thing he responded to, each tagged from a fixed
@@ -68,6 +69,8 @@ export interface EvidenceRow {
   card_facets: Record<string, unknown> | null; card_kind: string | null; card_kind_source: string | null
   /** The row's venture (src/venture.ts): a dry run's preview counts within it, as the patterns view does. */
   venture: string
+  /** The judge set the row aside as how he wants to be worked with, not taste: only its workflow signals are kept. */
+  way_of_working?: boolean
 }
 
 export interface Signal {
@@ -184,6 +187,8 @@ export interface SignalResult {
   failed: number; repaired: number
   /** The taste_signals table is not there yet: a real run writes nothing and asks no model. */
   missing: boolean
+  /** Standing signals taken out of the counts because the judge holds their row, and those put back because it no longer does. */
+  held: number; restored: number
   /** For a dry run's preview only (local, gitignored): the signals, and the `other` labels to grow the vocabulary by. */
   preview: { signals: PreviewSignal[]; otherLabels: Record<string, number> }
 }
@@ -194,19 +199,50 @@ export async function extractSignals(db: Db, llm: Llm, runId: string, opts: { wr
   )
   const missing = !reg?.ok
   const result: SignalResult = { items: 0, reread: 0, signals: 0, krish: 0, action: 0, guess: 0, other: 0, dropped: 0, failed: 0,
-    repaired: 0, missing, preview: { signals: [], otherLabels: {} } }
+    repaired: 0, missing, held: 0, restored: 0, preview: { signals: [], otherLabels: {} } }
   // No table to keep a signal in: a real run pays for nothing it cannot keep. A dry run still reads, for its preview.
   if (missing && opts.write) return result
+  // Only anchored words count toward a pattern (src/judge/held.ts). A row the judge holds is not read, and what was read
+  // from it before stops counting, until a later judgement lifts it. The one carve-out: a row about how he wants to be
+  // worked with keeps its workflow signals, which ai-harness counts exactly as before.
+  const judged = await judgementsThere(db)
+  if (judged && !missing && opts.write) {
+    const held = await db.query<{ id: string }>(
+      `update public.taste_signals s set superseded_at = now()
+       from public.taste_evidence e
+       where e.id = s.evidence_id and s.superseded_at is null and ${signalHeldSql('e', 's')}
+       returning s.id::text`,
+      [], { write: true },
+    )
+    // Only a hold supersedes a signal of the current revision, so one superseded at this revision whose row is no
+    // longer held was held, and stands again.
+    const restored = await db.query<{ id: string }>(
+      `update public.taste_signals s set superseded_at = null
+       from public.taste_evidence e
+       where e.id = s.evidence_id and s.superseded_at is not null and s.prompt_rev = $1 and not ${signalHeldSql('e', 's')}
+       returning s.id::text`,
+      [SIGNAL_PROMPT_REV], { write: true },
+    )
+    result.held = held.length
+    result.restored = restored.length
+  }
+  const wayOfWorking = `exists (select 1 from public.taste_judgements wj where wj.evidence_id = e.id and wj.superseded_at is null and wj.kind = 'way_of_working')`
+  const notHeld = judged
+    ? `and (not exists (select 1 from public.taste_judgements hj where hj.evidence_id = e.id and hj.superseded_at is null
+                         and hj.grade in ('unanchored', 'set_aside')) or ${wayOfWorking})`
+    : ''
   const unread = missing ? '' : `and not exists (select 1 from public.taste_signal_reads r where r.evidence_id = e.id and r.prompt_rev = $2)`
   const pending = await db.query<EvidenceRow & { read_before: boolean }>(
     `select e.id::text, e.source, e.polarity, e.lane, e.layer, e.title, e.excerpt, e.meta, e.attribution, e.venture,
             i.facets as card_facets, i.kind as card_kind, i.kind_source as card_kind_source,
+            ${judged ? wayOfWorking : 'false'} as way_of_working,
             ${missing ? 'false' : `exists (select 1 from public.taste_signal_reads r where r.evidence_id = e.id)`} as read_before
      from public.taste_evidence e
      left join public.inspiration_items i on e.source = 'inspiration_page' and i.id::text = e.source_ref
      where e.attribution in ('krish_words', 'krish_action') and e.withdrawn_at is null and ${countsAsSignal('e')}
        -- Something to read: a file saved with no words and no picks says nothing a signal could hold.
        and coalesce(e.excerpt, e.meta->>'why_here', e.meta->>'would_do') is not null
+       ${notHeld}
        ${unread}
      order by e.occurred_at desc
      limit $1`,
@@ -231,6 +267,8 @@ export async function extractSignals(db: Db, llm: Llm, runId: string, opts: { wr
       for (const raw of item.signals) {
         const s = resolveSignal(raw, ev)
         if (!s) { result.dropped++; continue }
+        // A row set aside as way of working gives only workflow signals: nothing in it is taste.
+        if (ev.way_of_working && s.kind !== 'workflow') continue
         // One tag once per answer: the same slug, label, polarity and phrase twice is the same signal.
         if (seen.has(`${s.evidence_id}|${s.fingerprint}`)) continue
         seen.add(`${s.evidence_id}|${s.fingerprint}`)

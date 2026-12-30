@@ -2,6 +2,7 @@ import type { Db } from '../db.ts'
 import { clip } from '../evidence.ts'
 import { contentHash } from '../hash.ts'
 import { ventureOf, type Venture } from '../venture.ts'
+import { countsWhenJudged, judgementsThere } from '../judge/held.ts'
 import { quoteKey, type Capture, type QuoteRow, type RecordRow } from './file.ts'
 import { FORMATS, RULES_REV, craftNamed, formatsOf, type FormatSlug } from './vocab.ts'
 
@@ -27,14 +28,17 @@ export interface ReportEvidence {
 
 /**
  * Every standing report of his words that dislikes something, of every venture. Read whole: a report withdrawn is a
- * record withdrawn, and a read of one venture would withdraw every other venture's records.
+ * record withdrawn, and a read of one venture would withdraw every other venture's records. A report the judge holds
+ * (no subject, not taste, not his words, or nothing to learn from: src/judge/held.ts) is left out the same way, so its
+ * record stops standing and no floor standard counts it; one judged later to be anchored comes back.
  */
 export async function reportedDislikes(db: Db): Promise<ReportEvidence[]> {
+  const judged = await judgementsThere(db)
   return db.query<ReportEvidence>(
-    `select source_ref, occurred_at::text, lane, title, excerpt, meta, venture
-     from public.taste_evidence
-     where source = 'session_report' and attribution = 'krish_words' and polarity = 'dislikes' and withdrawn_at is null
-     order by occurred_at, source_ref`,
+    `select e.source_ref, e.occurred_at::text, e.lane, e.title, e.excerpt, e.meta, e.venture
+     from public.taste_evidence e
+     where e.source = 'session_report' and e.attribution = 'krish_words' and e.polarity = 'dislikes' and e.withdrawn_at is null${countsWhenJudged('e', judged)}
+     order by e.occurred_at, e.source_ref`,
   )
 }
 

@@ -161,10 +161,12 @@ describe('patternsOf', () => {
 
 describe('extractSignals', () => {
   const pending = [row({ id: 'e1' }), row({ id: 'e2', excerpt: 'love the hook, always' })]
-  const fakeDb = (tables: boolean, log: Array<{ sql: string; params: unknown[] }>): Db => ({
+  const fakeDb = (tables: boolean, log: Array<{ sql: string; params: unknown[] }>, judged = false): Db => ({
     query: async <T,>(sql: string, params: unknown[] = []) => {
       log.push({ sql, params })
+      if (sql.includes("to_regclass('public.taste_judgements')")) return [{ ok: judged }] as T[]
       if (sql.includes('to_regclass')) return [{ ok: tables }] as T[]
+      if (sql.startsWith('update public.taste_signals s')) return [{ id: 's1' }] as T[]
       if (sql.includes('from public.taste_evidence e')) return pending.map(p => ({ ...p, read_before: false })) as T[]
       return [] as T[]
     },
@@ -179,6 +181,35 @@ describe('extractSignals', () => {
         { ref: 1, signals: [raw({ dimension: 'opening', attribute: 'provocative_hook', polarity: 'likes', strength: 3, span: 'love the hook' })] },
       ] } as never }
     },
+  })
+
+  it('once the judge has a table, holds the signals of rows it holds, puts back those it no longer holds, and reads none of them', async () => {
+    const log: Array<{ sql: string; params: unknown[] }> = []
+    const r = await extractSignals(fakeDb(true, log, true), stub({ n: 0 }), 'run', { write: true })
+    expect(r).toMatchObject({ held: 1, restored: 1 })
+    const [hold, restore] = log.filter(l => l.sql.startsWith('update public.taste_signals s'))
+    // A row about how he wants to be worked with keeps its workflow signals: ai-harness counts them as before.
+    expect(hold!.sql).toMatch(/set superseded_at = now\(\)[\s\S]*hj\.grade in \('unanchored', 'set_aside'\) and not \(hj\.kind = 'way_of_working' and s\.kind = 'workflow'\)/)
+    expect(restore!.sql).toMatch(/set superseded_at = null[\s\S]*s\.prompt_rev = \$1 and not exists/)
+    expect(restore!.params).toEqual([SIGNAL_PROMPT_REV])
+    const read = log.find(l => l.sql.includes('left join public.inspiration_items'))!
+    expect(read.sql).toMatch(/and \(not exists \(select 1 from public\.taste_judgements hj[\s\S]*or exists \(select 1 from public\.taste_judgements wj/)
+  })
+
+  it('keeps only the workflow signals of a row set aside as how he wants to be worked with', async () => {
+    const log: Array<{ sql: string; params: unknown[] }> = []
+    const db = fakeDb(true, log, true)
+    const way: Db = { ...db, query: async <T,>(sql: string, params: unknown[] = []) => {
+      const rows = await db.query<T>(sql, params)
+      return sql.includes('left join public.inspiration_items') ? (rows as Array<Record<string, unknown>>).map(x => ({ ...x, way_of_working: true })) as T[] : rows
+    } }
+    const llm: Llm = { model: 'stub', structured: async () => ({ failure: null, model: 'stub', data: { items: [
+      { ref: 0, signals: [raw(), raw({ dimension: 'workflow', attribute: 'one_question_at_a_time', span: null })] },
+    ] } as never }) }
+    const r = await extractSignals(way, llm, 'run', { write: true })
+    expect(r.signals).toBe(1)
+    const written = JSON.parse(String(log.find(l => l.sql.includes('insert into public.taste_signals'))!.params[0])) as Array<{ attribute: string }>
+    expect(written.map(s => s.attribute)).toEqual(['workflow.one_question_at_a_time'])
   })
 
   it('asks no model and writes nothing when the table is not there yet', async () => {
@@ -204,8 +235,10 @@ describe('extractSignals', () => {
     const log: Array<{ sql: string; params: unknown[] }> = []
     const r = await extractSignals(fakeDb(true, log), stub(calls), 'run', { write: true })
     expect(r).toMatchObject({ items: 2, signals: 2, failed: 0, missing: false })
-    const read = log.find(l => l.sql.includes('from public.taste_evidence e'))!
+    const read = log.find(l => l.sql.includes('left join public.inspiration_items'))!
     expect(read.sql).toContain('taste_signal_reads')
+    // No judge's table: nothing is held, and nothing about a judgement is asked of the database.
+    expect(log.some(l => /taste_judgements [hw]j/.test(l.sql))).toBe(false)
     expect(read.params).toContain(SIGNAL_PROMPT_REV)
     expect(log.some(l => l.sql.includes('insert into public.taste_signals'))).toBe(true)
     expect(log.some(l => l.sql.includes('set superseded_at = now()'))).toBe(true)

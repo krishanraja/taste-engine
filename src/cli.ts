@@ -432,6 +432,7 @@ async function signals(ctx: Ctx, llm: Llm): Promise<void> {
     signals_items: r.items, signals_reread: r.reread, signals_written: r.signals, signals_krish: r.krish,
     signals_action: r.action, signals_guess: r.guess, signals_other: r.other, signals_dropped: r.dropped,
     signals_failed: r.failed, signals_repaired: r.repaired, signals_table_missing: r.missing ? 1 : 0,
+    signals_held: r.held, signals_restored: r.restored,
   }
   Object.assign(ctx.counts, counts)
   if (r.failed) ctx.problems.push(`signals failed on ${r.failed} item(s)`)

@@ -3,6 +3,7 @@ import type { Db } from '../db.ts'
 import { contentHash } from '../hash.ts'
 import type { Llm } from '../llm.ts'
 import { countsAsSignal } from '../evidence.ts'
+import { countsWhenJudged, judgementsThere } from '../judge/held.ts'
 
 // For each piece of Krish's evidence, one to three candidate reasons he liked
 // or rejected it, each tagged form (how it is made) or subject (what it is
@@ -108,12 +109,14 @@ export interface ExplainResult { items: number; whys: number; failed: number; re
 export async function explainPending(db: Db, llm: Llm, runId: string, opts: { batch?: number; maxBatches?: number; write?: boolean } = {}): Promise<ExplainResult> {
   const batch = opts.batch ?? 25
   // Evidence the explainer has read once (explained_at), even when it found no why, is never sent again; a withdrawn
-  // answer no longer counts as his, so it is never explained.
+  // answer no longer counts as his, so it is never explained. Nor is one the judge holds (no subject, not taste, not his
+  // words, or nothing to learn from: src/judge/held.ts): it waits unread, and is explained if a later judgement lifts it.
+  const judged = await judgementsThere(db)
   const pending = await db.query<PendingRow>(
     `select e.id::text, e.source, e.polarity, e.lane, e.layer, e.title, e.excerpt, e.meta, e.attribution
      from public.taste_evidence e
      where e.attribution in ('krish_words', 'krish_action')
-       and e.explained_at is null and e.withdrawn_at is null and ${countsAsSignal('e')}
+       and e.explained_at is null and e.withdrawn_at is null and ${countsAsSignal('e')}${countsWhenJudged('e', judged)}
        and not exists (select 1 from public.taste_whys w where w.evidence_id = e.id)
      order by e.occurred_at desc
      limit $1`,
