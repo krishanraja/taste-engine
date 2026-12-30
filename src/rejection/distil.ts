@@ -175,7 +175,11 @@ const FLOOR_SPLIT_MIN = 8
 const FLOOR_MAX_TOKENS = 32000
 
 export interface FloorDistilResult {
-  records: number; groups: number; drafted: number; resolved: number; written: number; superseded: number
+  /** Standing records, the groups of makers read this run, and the records those groups hold. */
+  records: number; groups: number; recordsRead: number
+  /** Groups left alone because their records are as they were at their last reading. */
+  unchanged: number
+  drafted: number; resolved: number; written: number; superseded: number
   /** Drafted again, but left as he decided it through its group (src/rejection/groups.ts). */
   held: number
   /** Model calls made, and those that came back with no answer, by why (max_tokens, unparsed, refusal). */
@@ -185,33 +189,94 @@ export interface FloorDistilResult {
   refused: number
 }
 
+/** The makers a group's standards may name. */
+const allowedOf = (group: string): FormatSlug[] =>
+  group === 'everything' ? ['all'] : [...FORMAT_GROUPS[group]!].filter(f => f !== 'other') as FormatSlug[]
+
+/** What one group was last read from: its records and their quotes, in a fixed order, with the prompt and the rules. */
+const groupCursor = (members: readonly FloorRecord[]): string => members.length
+  ? contentHash({
+    r: members.map(r => [r.source, r.source_ref, r.quotes.map(q => [q.id, q.attribution])] as const)
+      .sort((x, y) => `${x[0]}:${x[1]}`.localeCompare(`${y[0]}:${y[1]}`)),
+    p: FLOOR_PROMPT_REV, rules: RULES_REV,
+  })
+  : ''
+
+function byGroup(records: readonly FloorRecord[]): Map<string, FloorRecord[]> {
+  const groups = new Map<string, FloorRecord[]>()
+  for (const r of records) for (const g of groupsOf(r)) groups.set(g, [...(groups.get(g) ?? []), r])
+  return groups
+}
+
+/** Each group's cursor as the records stand now. A group with no record has none. */
+function cursorsNow(records: readonly FloorRecord[]): Record<string, string> {
+  const groups = byGroup(records)
+  return Object.fromEntries(Object.keys(FORMAT_GROUPS).map(g => [g, groupCursor(groups.get(g) ?? [])]).filter(([, c]) => c))
+}
+
 /**
- * Draft the standards again when the standing records changed since the last distil (or none was ever drafted). A
- * dry run calls the model too (unless --no-model), and keeps what it drafted in the preview only. One venture's floor
- * only (FLOOR_VENTURE): its records, its existing standards and its priors, and only its candidates are superseded.
+ * What each group was last read from, out of the watermark. Until 30 December 2026 the watermark held one hash of the
+ * whole floor: when that still matches the records, every group is current, so nothing is read again on the day this
+ * shipped; when it does not, nothing is known and each group is read once.
+ */
+function marksOf(cursor: string | null | undefined, records: readonly FloorRecord[]): Record<string, string> {
+  if (!cursor) return {}
+  if (cursor === floorCursor(records)) return cursorsNow(records)
+  try {
+    const parsed = JSON.parse(cursor) as { v?: unknown; groups?: unknown }
+    return parsed.v === 2 && parsed.groups && typeof parsed.groups === 'object' ? parsed.groups as Record<string, string> : {}
+  } catch { return {} }
+}
+
+async function saveMarks(db: Db, marks: Record<string, string>, runId: string | null, seen: number, written: number): Promise<void> {
+  await db.query(
+    `insert into public.taste_watermarks (source, cursor, last_run_id, last_run_at, last_seen_n, last_written_n)
+     values ($1, $2, $3::uuid, now(), $4, $5)
+     on conflict (source) do update set cursor = excluded.cursor, last_run_id = coalesce(excluded.last_run_id, public.taste_watermarks.last_run_id),
+       last_run_at = now(), last_seen_n = excluded.last_seen_n, last_written_n = excluded.last_written_n`,
+    [WATERMARK, JSON.stringify({ v: 2, groups: marks }), runId, seen, written],
+    { write: true },
+  )
+}
+
+/**
+ * Draft the standards of each group of makers whose standing records changed since that group was last read (or that
+ * was never read), and leave every other group alone: one new rejection about a cover no longer has the whole floor
+ * drafted again. A dry run calls the model too (unless --no-model), and keeps what it drafted in the preview only. One
+ * venture's floor only (FLOOR_VENTURE): its records, its existing standards and its priors, and only its candidates
+ * are superseded.
  */
 export async function distilFloor(db: Db, llm: Llm, runId: string, write: boolean, venture: Venture = FLOOR_VENTURE): Promise<FloorDistilResult> {
   const { records, liked } = await floorRecords(db, venture)
-  const result: FloorDistilResult = { records: records.length, groups: 0, drafted: 0, resolved: 0, written: 0, superseded: 0, held: 0, calls: 0, failures: {}, skipped: false, failed: 0, repaired: 0, preview: [], refused: 0 }
+  const result: FloorDistilResult = { records: records.length, groups: 0, recordsRead: 0, unchanged: 0, drafted: 0, resolved: 0, written: 0, superseded: 0, held: 0, calls: 0, failures: {}, skipped: false, failed: 0, repaired: 0, preview: [], refused: 0 }
   if (!records.length) return result
-  const cursor = floorCursor(records)
   const [mark] = await db.query<{ cursor: string | null }>(`select cursor from public.taste_watermarks where source = $1`, [WATERMARK])
-  // The same standing records, read by the same prompt, give nothing new: the model is not asked again, whether or
-  // not he has decided every standard it drafted from them.
-  if (mark?.cursor === cursor) { result.skipped = true; return result }
+  const marks = marksOf(mark?.cursor, records)
+  const now = cursorsNow(records)
+  const groups = byGroup(records)
+  // The same standing records, read by the same prompt, give nothing new: a group is not asked again, whether or not he
+  // has decided every standard it drafted. A group that lost its last record has nothing to draft, and only its
+  // candidates to supersede.
+  const changed = Object.keys(FORMAT_GROUPS).filter(g => (marks[g] ?? '') !== (now[g] ?? ''))
+  result.unchanged = Object.keys(now).filter(g => !changed.includes(g)).length
+  if (!changed.length) { result.skipped = true; return result }
 
   const existing = await db.query<{ statement: string; formats: string[] }>(
     `select statement, formats from public.taste_floor_standards where venture = $1 and status in ('candidate', 'proposed')
      order by updated_at desc limit 200`,
     [venture],
   )
-  const drafted: ResolvedStandard[] = []
+  const drafted: Array<ResolvedStandard & { group: string }> = []
+  // The groups whose every call answered: only these are settled (their candidates superseded, their cursor kept).
+  const settled = new Set<string>()
   let model = 'unknown'
-  const groups = new Map<string, FloorRecord[]>()
-  for (const r of records) for (const g of groupsOf(r)) groups.set(g, [...(groups.get(g) ?? []), r])
-  for (const [group, members] of groups) {
+  for (const group of changed) {
+    const members = groups.get(group) ?? []
+    if (!members.length) { settled.add(group); continue }
     result.groups++
-    const allowed = group === 'everything' ? (['all'] as FormatSlug[]) : [...FORMAT_GROUPS[group]!].filter(f => f !== 'other') as FormatSlug[]
+    result.recordsRead += members.length
+    const failedBefore = result.failed
+    const allowed = allowedOf(group)
     const mine = existing.filter(e => e.formats.some(f => (allowed as string[]).includes(f))).map(e => e.statement)
     // Related records together (by theme), in a fixed order, so the same records always make the same parts.
     const sorted = [...members].sort((a, b) => a.theme.localeCompare(b.theme) || a.source.localeCompare(b.source) || a.source_ref.localeCompare(b.source_ref))
@@ -240,13 +305,14 @@ export async function distilFloor(db: Db, llm: Llm, runId: string, write: boolea
       result.drafted += out.data.standards.length
       for (const d of out.data.standards) {
         const s = resolveStandard(d, group, allowed, part, words, likedRefs)
-        if (s && !drafted.some(x => x.fingerprint === s.fingerprint)) { drafted.push(s); so_far.push(s.statement) }
+        if (s && !drafted.some(x => x.fingerprint === s.fingerprint)) { drafted.push({ ...s, group }); so_far.push(s.statement) }
       }
     }
     for (const part of parts) await read(part)
+    if (result.failed === failedBefore) settled.add(group)
   }
   result.resolved = drafted.length
-  result.preview = drafted
+  result.preview = drafted.map(({ group: _group, ...s }) => s)
   if (!write) return result
 
   for (const s of drafted) {
@@ -282,55 +348,56 @@ export async function distilFloor(db: Db, llm: Llm, runId: string, write: boolea
           s.krish, s.krishQuoteId, runId, model.slice(0, 80), FLOOR_PROMPT_REV, venture],
         { write: true },
       )
-    } catch { result.refused++; continue }
+    } catch { result.refused++; settled.delete(s.group); continue }
     result.written += Number(rows[0]?.n ?? 0)
     result.held += Number(rows[0]?.held ?? 0)
   }
-  // A candidate this reading no longer drafts is superseded, but only when every group was read: a group whose call
-  // failed keeps its candidates until a reading succeeds. One he decided through its group is never superseded: a
-  // reading that does not draft it again says nothing about his decision. Nor does it say anything about a standard
-  // that moved to the engine, or one citing a record that moved: the reading no longer sees that evidence.
-  if (!result.failed && !result.refused) {
+  // A candidate a group's reading no longer drafts is superseded, in the groups that were read whole: a group whose
+  // call failed, or one of whose standards the database refused, keeps its candidates and is read again next run, and a
+  // group that was not read is not touched at all. One he decided through its group is never superseded: a reading that
+  // does not draft it again says nothing about his decision. Nor does it say anything about a standard that moved to
+  // the engine, or one citing a record that moved: the reading no longer sees that evidence.
+  if (settled.size) {
     const gone = await db.query<{ id: string }>(
       `update public.taste_floor_standards s set status = 'superseded'
        where s.venture = $2 and s.status = 'candidate' and s.moved_to_engine_at is null
+         and s.formats && $3::text[]
          and not (s.fingerprint = any($1::text[])) and ${groupDecisionSql('s')} is null
          and not exists (select 1 from public.taste_rejections r
                          where r.venture = s.venture and r.moved_to_engine_at is not null
                            and (r.source || ':' || r.source_ref) = any(s.record_refs))
        returning s.id::text`,
-      [drafted.map(s => s.fingerprint), venture],
+      [drafted.map(s => s.fingerprint), venture, [...settled].flatMap(allowedOf)],
       { write: true },
     )
     result.superseded = gone.length
-    await db.query(
-      `insert into public.taste_watermarks (source, cursor, last_run_id, last_run_at, last_seen_n, last_written_n)
-       values ($1, $2, $3::uuid, now(), $4, $5)
-       on conflict (source) do update set cursor = excluded.cursor, last_run_id = excluded.last_run_id, last_run_at = now(),
-         last_seen_n = excluded.last_seen_n, last_written_n = excluded.last_written_n`,
-      [WATERMARK, cursor, runId, records.length, result.written],
-      { write: true },
-    )
+    const next = { ...marks }
+    for (const g of settled) { if (now[g]) next[g] = now[g]!; else delete next[g] }
+    await saveMarks(db, next, runId, records.length, result.written)
   }
   return result
 }
 
+/** The one hash of the whole floor the watermark held until 30 December 2026 (marksOf reads it once more). */
 const floorCursor = (records: readonly FloorRecord[]): string =>
   contentHash({ r: records.map(r => [r.source, r.source_ref, r.quotes.map(q => [q.id, q.attribution])]), p: FLOOR_PROMPT_REV, rules: RULES_REV })
 
-/** Whether the last reading covers the records standing now. */
+/** Whether every group's last reading covers the records standing now. */
 export async function floorReadCurrent(db: Db, venture: Venture = FLOOR_VENTURE): Promise<boolean> {
   const { records } = await floorRecords(db, venture)
   if (!records.length) return false
   const [mark] = await db.query<{ cursor: string | null }>(`select cursor from public.taste_watermarks where source = $1`, [WATERMARK])
-  return mark?.cursor === floorCursor(records)
+  const marks = marksOf(mark?.cursor, records)
+  const now = cursorsNow(records)
+  return Object.keys(FORMAT_GROUPS).every(g => (marks[g] ?? '') === (now[g] ?? ''))
 }
 
 /** Moving a defect out is not new evidence: a reading that was current stays current, so the model is not asked again. */
 export async function keepFloorReadCurrent(db: Db, venture: Venture = FLOOR_VENTURE): Promise<void> {
   const { records } = await floorRecords(db, venture)
   if (!records.length) return
-  await db.query(`update public.taste_watermarks set cursor = $2 where source = $1`, [WATERMARK, floorCursor(records)], { write: true })
+  await db.query(`update public.taste_watermarks set cursor = $2 where source = $1`,
+    [WATERMARK, JSON.stringify({ v: 2, groups: cursorsNow(records) })], { write: true })
 }
 
 /**

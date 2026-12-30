@@ -5,6 +5,7 @@ import type { Llm } from '../llm.ts'
 import { byVenture, ventureName, type Venture } from '../venture.ts'
 import { countsAsSignal } from '../evidence.ts'
 import { log } from '../log.ts'
+import { countsWhenJudged, judgementsThere } from '../judge/held.ts'
 
 // Group the whys into claims about Krish's taste. The model proposes the
 // grouping and the wording; code checks every citation, and the database
@@ -129,12 +130,13 @@ function merge(into: Resolved, more: Resolved): void {
   if (!into.krish && more.krish) { into.krish = more.krish; into.krishSourceId = more.krishSourceId }
 }
 
-/** The whys a claim may rest on: his standing evidence of the last year, newest first. */
-const WHYS_SQL = `
+/** The whys a claim may rest on: his standing evidence of the last year, newest first, leaving out any row the judge
+ *  holds (src/judge/held.ts), so a claim never rests on words with no subject or words that are not his. */
+export const whysSql = (judged: boolean): string => `
   select w.id::text, w.evidence_id::text, w.statement, w.kind, w.layer, w.lane, e.polarity, e.source,
          e.attribution, e.excerpt, e.occurred_at::text
   from public.taste_whys w join public.taste_evidence e on e.id = w.evidence_id
-  where e.venture = $1 and e.occurred_at > now() - interval '365 days' and e.withdrawn_at is null and ${countsAsSignal('e')}
+  where e.venture = $1 and e.occurred_at > now() - interval '365 days' and e.withdrawn_at is null and ${countsAsSignal('e')}${countsWhenJudged('e', judged)}
   order by e.occurred_at desc limit 600`
 
 /**
@@ -144,13 +146,14 @@ const WHYS_SQL = `
  */
 export async function distil(db: Db, llm: Llm, runId: string, write = true): Promise<DistilResult> {
   const result: DistilResult = { whys: 0, drafted: 0, resolved: 0, written: 0, failed: false, repaired: 0, ventures: 0, skipped: 0, failures: [], calls: 0, splits: 0 }
+  const judged = await judgementsThere(db)
   const ventures = (await db.query<{ venture: Venture }>(
     `select distinct e.venture from public.taste_whys w join public.taste_evidence e on e.id = w.evidence_id
-     where e.occurred_at > now() - interval '365 days' and e.withdrawn_at is null and ${countsAsSignal('e')}`,
+     where e.occurred_at > now() - interval '365 days' and e.withdrawn_at is null and ${countsAsSignal('e')}${countsWhenJudged('e', judged)}`,
   )).map(v => v.venture).sort(byVenture)
   for (const venture of ventures) {
     const began = Date.now()
-    const whys = await db.query<WhyRow>(WHYS_SQL, [venture])
+    const whys = await db.query<WhyRow>(whysSql(judged), [venture])
     result.whys += whys.length
     if (new Set(whys.map(w => w.evidence_id)).size < 3) { result.skipped++; continue }
     result.ventures++

@@ -89,10 +89,22 @@ describe('distil against the database', () => {
   it('reads only evidence still standing, one venture at a time', async () => {
     const { db, calls } = fake()
     await distil(db, llm(draft()), 'run', false)
-    expect(calls[0]!.sql).toMatch(/e\.withdrawn_at is null/)
+    expect(calls.find(c => /select distinct e\.venture/.test(c.sql))!.sql).toMatch(/e\.withdrawn_at is null/)
     const read = calls.find(c => /select w\.id::text/.test(c.sql))!
     expect(read.sql).toMatch(/e\.venture = \$1 and [\s\S]*e\.withdrawn_at is null/)
     expect(read.params).toEqual(['publication'])
+    // Before the judge's table is there, nothing about a judgement is asked of the database.
+    expect(calls.some(c => /taste_judgements hj/.test(c.sql))).toBe(false)
+  })
+
+  it('leaves out what the judge holds once its table is there, for the ventures and for the whys', async () => {
+    const { db, calls } = fake()
+    const judged: Db = { ...db, query: async <T,>(sql: string, params: unknown[] = []) =>
+      /to_regclass\('public\.taste_judgements'\)/.test(sql) ? [{ ok: true }] as T[] : db.query<T>(sql, params) }
+    await distil(judged, llm(draft()), 'run', false)
+    const held = /and not exists \(select 1 from public\.taste_judgements hj where hj\.evidence_id = e\.id and hj\.superseded_at is null\s+and hj\.grade in \('unanchored', 'set_aside'\)\)/
+    expect(calls.find(c => /select distinct e\.venture/.test(c.sql))!.sql).toMatch(held)
+    expect(calls.find(c => /select w\.id::text/.test(c.sql))!.sql).toMatch(held)
   })
 
   it('writes the quote this draft resolved on an update, so a claim re-cited without its old quote never keeps it', async () => {

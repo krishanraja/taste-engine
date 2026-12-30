@@ -86,7 +86,23 @@ describe('explainPending', () => {
   it('reads only evidence never read and still standing', async () => {
     const { db, selects } = fakeDb()
     await explainPending(db, llm(async () => ({ data: { items: [] }, failure: null, model: 'm' })), 'run')
-    expect(selects[0]).toMatch(/e\.explained_at is null and e\.withdrawn_at is null/)
+    const read = selects.find(q => /from public\.taste_evidence e/.test(q))!
+    expect(read).toMatch(/e\.explained_at is null and e\.withdrawn_at is null/)
+    // The fake database has no judge's table, so nothing about a judgement is asked of it.
+    expect(read).not.toMatch(/taste_judgements/)
+  })
+
+  it('never explains a row the judge holds, once its table is there', async () => {
+    const selects: string[] = []
+    const db: Db = {
+      async query<T>(sql: string) {
+        selects.push(sql)
+        return (/to_regclass/.test(sql) ? [{ ok: true }] : []) as T[]
+      },
+      close: async () => {},
+    }
+    await explainPending(db, llm(async () => ({ data: { items: [] }, failure: null, model: 'm' })), 'run')
+    expect(selects.find(q => /from public\.taste_evidence e/.test(q))).toMatch(/and not exists \(select 1 from public\.taste_judgements hj[\s\S]*hj\.grade in \('unanchored', 'set_aside'\)\)/)
   })
 
   it('marks every item of a batch read, those given no why too', async () => {

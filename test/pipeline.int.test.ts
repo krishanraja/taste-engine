@@ -88,7 +88,7 @@ async function freshSchema(): Promise<{ client: pg.Client; db: Db }> {
     create table public.content_engine_runs (id uuid primary key default gen_random_uuid(), job text, trigger text, status text, reason text, counts jsonb, started_at timestamptz, finished_at timestamptz);
     create table public.content_ideas (id uuid primary key default gen_random_uuid(), published_at timestamptz, idea text, state text, created_at timestamptz default now(),
       meta jsonb not null default '{}', scheduled_for date, buried_at timestamptz);
-    create table public.content_edit_events (actor text, action text, occurred_at timestamptz);
+    create table public.content_edit_events (actor text, action text, occurred_at timestamptz, subject_table text, subject_id text);
     ${VENTURE_STUBS}`)
   for (const file of migrations) await client.query(readFileSync(file, 'utf8'))
   const db: Db = {
@@ -159,15 +159,22 @@ run('the whole loop, on a real database', () => {
     expect(Number((await client.query('select count(*) from taste_claims')).rows[0].count)).toBe(2)
   })
 
-  it('proposes at most three a week, form first, and never decides', async () => {
+  it('puts the claims to him in the week\'s one sitting, form first, and never decides', async () => {
     // While its venture is paused neither is put to him, and both wait where they are.
     expect(await propose(db, new Date(day(22)), true, ['publication'])).toMatchObject({ eligible: 0, proposed: 0, held_paused: 2 })
     expect((await client.query(`select count(*)::int as n from taste_claims where status = 'candidate' and proposal_id is null`)).rows[0].n).toBe(2)
     const res = await propose(db, new Date(day(22)))
-    expect(res).toMatchObject({ proposed: 2, held_paused: 0 })
-    const rows = (await client.query(`select status, decided_by, scope->>'source' as source from mindmake_studio_learning_proposals`)).rows
+    expect(res).toMatchObject({ proposed: 2, held_paused: 0, carried: 0, sitting: 2 })
+    const rows = (await client.query(
+      `select status, decided_by, scope->>'source' as source, weekly_batch_id as batch, proposed_change from mindmake_studio_learning_proposals`)).rows
     expect(rows).toHaveLength(2)
-    expect(rows.every(r => r.status === 'proposed' && r.decided_by === null && r.source === 'taste_ledger')).toBe(true)
+    expect(rows.every(r => r.status === 'proposed' && r.decided_by === null && r.source === 'taste_ledger' && r.batch === 'taste-sitting-2026-10-19')).toBe(true)
+    // Each says what it rests on by id and day, never by his words: no judgement names a subject yet.
+    for (const r of rows) {
+      expect(r.proposed_change.rests_on).toHaveLength(3)
+      expect(Object.keys(r.proposed_change.rests_on[0]).sort()).toEqual(['evidence_id', 'kind', 'label', 'part', 'said_on', 'source'])
+      expect(r.proposed_change.rests_on[0]).toMatchObject({ source: 'title_verdicts', kind: null, label: null })
+    }
     expect((await propose(db, new Date(day(22)))).proposed).toBe(0)
   })
 
@@ -194,7 +201,35 @@ run('the whole loop, on a real database', () => {
     await add({ source: 'taste_ledger', venture: 'publication' }, 'rejected')
     // The two claims approved above, one of them since retired: it is no longer read, so it is not counted.
     await client.query(`update taste_claims set status = 'retired' where kind = 'subject'`)
-    expect(await readNorthStar(db)).toEqual({ north_star_approved: 4, north_star_taste_rules: 2, north_star_floor_decisions: 2, north_star_no_venture: 1 })
+    // His answer to two instructions that contradict is no rule a maker writes from, so it is never counted as one.
+    await add({ source: 'taste_in_force_conflict', venture: 'publication' })
+    // Nothing published in the window: the share has no reading, never a 0.
+    expect(await readNorthStar(db, new Date(day(22)))).toMatchObject({
+      north_star_approved: 4, north_star_taste_rules: 2, north_star_floor_decisions: 2, north_star_no_venture: 1,
+      north_star_published_28d: 0, north_star_no_reading: 1,
+    })
+    expect(await readNorthStar(db, new Date(day(22)))).not.toHaveProperty('north_star_first_time_pct')
+    await client.query('rollback')
+  })
+
+  it('reads the number: the share of pieces published in 28 days with no correction of his', async () => {
+    await client.query('begin')
+    const piece = async (publishedAt: string | null) => (await client.query(
+      `insert into content_ideas (published_at, idea, state) values ($1, 'synthetic piece', 'published') returning id::text`, [publishedAt])).rows[0].id as string
+    const [clean, edited, reported, old, unpublished] = [await piece(day(20)), await piece(day(18)), await piece(day(12)), await piece('2026-08-01T12:00:00Z'), await piece(null)]
+    // His own edit of one, a standing dislike in his words that names another, and corrections outside the window.
+    await client.query(`insert into content_edit_events (actor, action, occurred_at, subject_table, subject_id) values
+      ('Krish', 'manual_edit', $1, 'content_ideas', $2), ('Krish', 'manual_edit', $1, 'content_ideas', $3),
+      ('Krish', 'approved', $1, 'content_ideas', $4), ('Cleo', 'manual_edit', $1, 'content_ideas', $4)`, [day(21), edited, old, clean])
+    await writeEvidence(db, [{
+      source: 'session_report', sourceRef: 'report:synthetic-piece', occurredAt: day(13), attribution: 'krish_words', polarity: 'dislikes',
+      lane: 'production', layer: null, title: 'synthetic piece', excerpt: 'synthetic: the captions sit too low',
+      meta: { subject_ref: `piece:${reported}`, said_where: 'a synthetic session' }, venture: 'publication',
+    }], runId)
+    const r = await readNorthStar(db, new Date(day(22)))
+    expect(r).toMatchObject({ north_star_published_28d: 3, north_star_corrected_28d: 2, north_star_first_time_28d: 1, north_star_first_time_pct: 33 })
+    expect(r).not.toHaveProperty('north_star_no_reading')
+    expect(unpublished).toBeTruthy()
     await client.query('rollback')
   })
 

@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
-import { DRIVE, WEEKLY_PROPOSAL_CAP, loadConfig } from '../src/config.ts'
+import { DRIVE, loadConfig } from '../src/config.ts'
 import type { Db } from '../src/db.ts'
 import { VENTURE_STUBS } from './stubs.ts'
 import { FOLDER_MIME, type DriveFile, type Google } from '../src/google.ts'
@@ -610,9 +610,8 @@ runJob('the rejections job, end to end, on a real database', () => {
       `select s.status, s.support_n, s.krish, s.formats, s.boundary_quote_ids::text[] as boundary, p.weekly_batch_id as batch,
               p.scope->>'source' as source, p.scope->>'standard_id' as standard_id, s.id::text, p.status as decision, p.decided_by
        from taste_floor_standards s join mindmake_studio_learning_proposals p on p.id = s.proposal_id`)).rows
-    // More than the ceiling's weekly cap: the floor goes to him whole, never three at a time.
+    // The floor goes to him whole, in its own batch, never through the ceiling's weekly sitting.
     expect(standards).toHaveLength(4)
-    expect(standards.length).toBeGreaterThan(WEEKLY_PROPOSAL_CAP)
     const liked = await quoteId(L.quotes[0]!.text)
     for (const s of standards) {
       expect(s).toMatchObject({ status: 'proposed', support_n: 1, krish: 'give it room', formats: ['short_video'], boundary: [liked],
@@ -791,7 +790,12 @@ runJob('the rejections job, end to end, on a real database', () => {
   const fifth: DraftStandard = { ...answer.standards[0]!, statement: 'synthetic: always leave a title card room at the top edge.' }
   const five: Llm = { model: 'stub', structured: async () => ({ failure: null, model: 'stub', data: { standards: [...answer.standards, fifth] } as never }) }
 
+  // The floor reads again only the groups of makers whose records changed. These two tests are about what a reading
+  // of every group does, so each run in them starts with no group read before.
+  const readEveryGroup = () => client.query(`delete from taste_watermarks where source = 'rejections_distil'`)
+
   it('files a reclassed record as a new version under its new label, and withdraws the old one though its quote is no longer his words', async () => {
+    await readEveryGroup()
     const r = await job(drive(dump({ rejected: [A, C], process: [Pp] })), { llm: five })
     expect(r.problems).toEqual([])
     expect(r.counts).toMatchObject({
@@ -811,18 +815,21 @@ runJob('the rejections job, end to end, on a real database', () => {
     const id = (await one(`select id::text from taste_floor_standards where statement = $1`, [fifth.statement])).id
     const status = async () => (await one(`select status from taste_floor_standards where id = $1`, [id])).status
     // His words back: the first version stands again, and a reading without the fifth standard supersedes it.
+    await readEveryGroup()
     const back = await job(drive(dump({ rejected: [A, C] })))
     expect(back.problems).toEqual([])
     expect(back.counts).toMatchObject({ rejections_quotes_reclassed: 1, rejections_records_restored: 1, rejections_records_withdrawn: 1, rejections_superseded: 1 })
     expect(await status()).toBe('superseded')
     // Drafted again: the same row, a candidate once more, and no second copy of it.
     const standards = (await tally()).standards
+    await readEveryGroup()
     const again = await job(drive(dump({ rejected: [A, C], process: [Pp] })), { llm: five })
     expect(again.problems).toEqual([])
     expect(again.counts).toMatchObject({ rejections_records_new: 0, rejections_records_restored: 1, rejections_standards_written: 1, rejections_superseded: 0 })
     expect(await status()).toBe('candidate')
     expect((await tally()).standards).toBe(standards)
     // And left as the earlier tests found it: his words standing, the fifth standard superseded.
+    await readEveryGroup()
     const last = await job(drive(dump({ rejected: [A, C] })))
     expect(last.problems).toEqual([])
     expect(await status()).toBe('superseded')

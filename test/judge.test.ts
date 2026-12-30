@@ -1,0 +1,323 @@
+import { describe, expect, it } from 'vitest'
+import type { Db } from '../src/db.ts'
+import type { Llm } from '../src/llm.ts'
+import {
+  JUDGE_LIMIT, JUDGE_REV, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven, verbatim,
+  wordsOf, type InForce, type JudgeAnswer, type JudgeRow,
+} from '../src/judge/judge.ts'
+import { safeFields } from '../src/log.ts'
+
+// The judge's own rules: what a row was about, which phrases are his, and the grade. Every row here is invented.
+
+const row = (over: Partial<JudgeRow> = {}): JudgeRow => ({
+  id: 'e1', source: 'session_report', source_ref: 'report:r1', venture: 'publication', polarity: 'dislikes', lane: 'production',
+  title: null, excerpt: 'the cover is too busy, I want one image because nobody reads a busy cover', meta: {},
+  report_subject: null, report_subject_ref: null, report_meta: null, ...over,
+})
+const answer = (over: Partial<JudgeAnswer> = {}): JudgeAnswer => ({
+  kind: 'taste', verdict: 'disliked', about: null, about_kind: null, part: 'The Cover', liked: null, disliked: 'too busy',
+  wanted: 'one image', why_his: 'because nobody reads a busy cover', why_guess: null, standing: 'unknown', instruction: null,
+  sense: null, topic: null, ...over,
+})
+
+describe('what a row was about', () => {
+  it('takes what the session sent with its report, kind, link and part', () => {
+    const r = row({ report_meta: { about: { kind: 'piece', ref: 'piece:abc', label: 'The chips carousel', part: 'The Cover' } } })
+    expect(subjectGiven(r)).toEqual({ kind: 'piece', ref: 'piece:abc', label: 'The chips carousel', part: 'cover', origin: 'session' })
+  })
+
+  it('falls back to the report\'s subject line, and reads the kind from its reference', () => {
+    expect(subjectGiven(row({ report_subject: 'An invented idea about chips', report_subject_ref: 'idea:42' })))
+      .toEqual({ kind: 'idea', ref: 'idea:42', label: 'An invented idea about chips', part: null, origin: 'session' })
+    expect(subjectGiven(row({ report_meta: { about: { kind: 'spaceship', label: 'Something else' } } }))?.kind).toBe('other')
+  })
+
+  it('is nothing when the session sent no label: an id alone names nothing', () => {
+    expect(subjectGiven(row())).toBeNull()
+    expect(subjectGiven(row({ report_meta: { about: { kind: 'piece', ref: 'piece:abc' } } }))).toBeNull()
+  })
+
+  it('takes it from the source where the source proves it', () => {
+    expect(subjectGiven(row({ source: 'title_verdicts', source_ref: 't1', title: 'An invented title' })))
+      .toEqual({ kind: 'title', ref: 't1', label: 'An invented title', part: 'title', origin: 'source' })
+    expect(subjectGiven(row({ source: 'inspiration_page', source_ref: 'card-9', title: 'saved-clip.mp4' })))
+      .toMatchObject({ kind: 'card', ref: 'card:card-9', label: 'saved-clip.mp4', origin: 'source' })
+    expect(subjectGiven(row({ source: 'idea_triage', source_ref: 'i7', title: 'An invented idea' }))).toMatchObject({ kind: 'idea', ref: 'idea:i7' })
+    expect(subjectGiven(row({ source: 'rejected_lines', source_ref: 'x', title: 'An invented line' }))).toMatchObject({ kind: 'draft', part: 'line' })
+    expect(subjectGiven(row({ source: 'feedback_hist', source_ref: 'f', title: 'too_long' }))).toBeNull()
+  })
+
+  it('never names a "Say it" idea by his own words', () => {
+    const said = subjectGiven(row({ source: 'inspiration_page', source_ref: 'said:c1', title: 'his own words as the card title' }))
+    expect(said).toMatchObject({ kind: 'idea', ref: 'card:c1', label: 'An idea he said on the Inspiration page' })
+  })
+
+  it('masks anything secret-shaped in a label or a link', () => {
+    const s = subjectGiven(row({ report_meta: { about: { kind: 'page', ref: 'https://example.org/p?token=abcdef123456', label: 'The page at someone@example.org' } } }))
+    expect(s).toMatchObject({ ref: '[signed link]', label: 'The page at [email]' })
+  })
+})
+
+describe('whose words are whose', () => {
+  const words = wordsOf(row({ excerpt: 'cut', meta: { full_text: 'the  whole\ttext he typed, word for word', why_here: 'kept for the pacing' } }))
+
+  it('reads the whole of a cut excerpt, and a card\'s typed fields', () => {
+    expect(words).toEqual(['the whole text he typed, word for word', 'kept for the pacing'])
+  })
+
+  it('keeps a phrase only when it is in his words character for character', () => {
+    expect(verbatim('whole text he typed', words)).toBe('whole text he typed')
+    expect(verbatim('  whole   text he typed ', words)).toBe('whole text he typed')
+    expect(verbatim('Whole text he typed', words)).toBeNull()
+    expect(verbatim('whole text he wrote', words)).toBeNull()
+    expect(verbatim('he', words)).toBeNull()
+    expect(verbatim(null, words)).toBeNull()
+  })
+
+  it('drops a phrase that holds something secret-shaped, even when it is his', () => {
+    const his = ['ring me on +44 20 7946 0958 about the cover']
+    expect(verbatim('ring me on +44 20 7946 0958', his)).toBeNull()
+    expect(verbatim('about the cover', his)).toBe('about the cover')
+  })
+})
+
+describe('the fixed rules', () => {
+  it('set a bare approval aside as no content, and keep what he said yes to', () => {
+    const r = row({ excerpt: 'Approve direction', report_meta: { about: { kind: 'draft', label: 'Cover direction B' } } })
+    expect(ruleOf(r)).toEqual({ kind: 'no_content', verdict: 'approval', grade: 'set_aside' })
+    expect(settle(r, ruleOf(r)!)).toMatchObject({ grade: 'set_aside', about_label: 'Cover direction B', about_origin: 'session', in_force: false, model: null })
+  })
+
+  it('set aside text that is not his typing', () => {
+    expect(ruleOf(row({ excerpt: 'You are an expert editor. Return a list of fixes for the cut.' })))
+      .toEqual({ kind: 'not_his_words', verdict: 'none', grade: 'set_aside' })
+  })
+
+  it('leave everything else to the reader', () => {
+    expect(ruleOf(row())).toBeNull()
+  })
+})
+
+describe('the grade', () => {
+  const base = { kind: 'taste', verdict: 'disliked', about_label: 'The chips carousel', about_origin: 'session', standing: 'unknown', instruction: null } as const
+
+  it('is anchored when the session or the source says what it was about and he said what he thought', () => {
+    expect(gradeOf(base)).toBe('anchored')
+    expect(gradeOf({ ...base, about_origin: 'source' })).toBe('anchored')
+  })
+
+  it('is partial when the subject is only read out of his own words', () => {
+    expect(gradeOf({ ...base, about_origin: 'model_guess' })).toBe('partial')
+  })
+
+  it('is partial for a standing instruction with no subject, which can stand without one', () => {
+    expect(gradeOf({ ...base, about_label: null, about_origin: 'none', verdict: 'instruction', standing: 'lasting', instruction: 'never do that again' })).toBe('partial')
+  })
+
+  it('is unanchored with no subject, or with nothing he thought: held, never counted', () => {
+    expect(gradeOf({ ...base, about_label: null, about_origin: 'none' })).toBe('unanchored')
+    expect(gradeOf({ ...base, verdict: 'none' })).toBe('unanchored')
+    expect(gradeOf({ ...base, about_label: null, about_origin: 'none', verdict: 'instruction', standing: 'one_off', instruction: 'swap that image' })).toBe('unanchored')
+  })
+
+  it('is set aside for anything that is not taste', () => {
+    for (const kind of ['way_of_working', 'not_his_words', 'no_content'] as const) expect(gradeOf({ ...base, kind })).toBe('set_aside')
+  })
+})
+
+describe('what the reader\'s answer becomes', () => {
+  it('keeps his phrases, the element and his reason, on the subject the session gave', () => {
+    const r = row({ report_meta: { about: { kind: 'piece', ref: 'piece:abc', label: 'The chips carousel' }, shown: 'A cover with four images', reader: 'founders' } })
+    const { judgement: j, dropped } = resolve(r, answer(), 'stub-model')
+    expect(dropped).toBe(0)
+    expect(j).toMatchObject({
+      about_kind: 'piece', about_ref: 'piece:abc', about_label: 'The chips carousel', about_part: 'cover', about_origin: 'session',
+      shown: 'A cover with four images', reader: 'founders', verdict: 'disliked', disliked: 'too busy', wanted: 'one image',
+      why: 'because nobody reads a busy cover', why_origin: 'krish', kind: 'taste', grade: 'anchored', in_force: false, model: 'stub-model',
+    })
+  })
+
+  it('never lets the reader invent a subject: one that is not his words is dropped, and the row is held', () => {
+    const { judgement: j, dropped } = resolve(row(), answer({ about: 'the launch video', about_kind: 'piece' }), 'm')
+    expect(dropped).toBe(1)
+    expect(j).toMatchObject({ about_label: null, about_kind: null, about_origin: 'none', grade: 'unanchored' })
+  })
+
+  it('takes a subject the reader quotes from his own words as a guess, graded partial', () => {
+    const { judgement: j } = resolve(row(), answer({ about: 'the cover', about_kind: 'asset' }), 'm')
+    expect(j).toMatchObject({ about_label: 'the cover', about_kind: 'asset', about_origin: 'model_guess', grade: 'partial' })
+  })
+
+  it('drops a phrase that is not his words, and labels a reason it guessed as a guess', () => {
+    const { judgement: j, dropped } = resolve(row(), answer({ about: 'the cover', disliked: 'far too busy', why_his: 'since it is cluttered', why_guess: 'A busy cover is not read.' }), 'm')
+    expect(dropped).toBe(2)
+    expect(j).toMatchObject({ disliked: null, why: 'A busy cover is not read.', why_origin: 'model_guess' })
+  })
+
+  it('puts a lasting taste instruction in force in his exact words, with its sense and topic', () => {
+    const r = row({ excerpt: 'never put a question mark in a title again' })
+    const { judgement: j } = resolve(r, answer({ verdict: 'instruction', part: 'the title', disliked: null, wanted: null, why_his: null,
+      standing: 'lasting', instruction: 'never put a question mark in a title again', sense: 'avoid', topic: 'Question mark title' }), 'm')
+    expect(j).toMatchObject({ grade: 'partial', in_force: true, instruction: 'never put a question mark in a title again',
+      scope: { venture: 'publication', sense: 'avoid', topic: 'question mark title' } })
+  })
+
+  it('puts nothing in force that is a one-off steer, about how he is worked with, or not his exact sentence', () => {
+    const r = row({ excerpt: 'never put a question mark in a title again' })
+    const instr = { verdict: 'instruction', disliked: null, wanted: null, why_his: null, instruction: 'never put a question mark in a title again' } as const
+    expect(resolve(r, answer({ ...instr, standing: 'one_off' }), 'm').judgement.in_force).toBe(false)
+    expect(resolve(r, answer({ ...instr, standing: 'lasting', kind: 'way_of_working' }), 'm').judgement).toMatchObject({ in_force: false, grade: 'set_aside' })
+    expect(resolve(r, answer({ ...instr, standing: 'lasting', instruction: 'Never use question marks in titles.' }), 'm').judgement)
+      .toMatchObject({ in_force: false, instruction: null, grade: 'unanchored' })
+  })
+
+  it('lets the session say whether it is lasting, over the reader', () => {
+    const r = row({ excerpt: 'never put a question mark in a title again', report_meta: { standing: 'one_off' } })
+    expect(resolve(r, answer({ verdict: 'instruction', standing: 'lasting', instruction: 'never put a question mark in a title again' }), 'm').judgement)
+      .toMatchObject({ standing: 'one_off', in_force: false })
+  })
+
+  it('lets a verdict the source records stand when the reader finds none in his words', () => {
+    const r = row({ source: 'title_verdicts', source_ref: 't1', title: 'An invented title', polarity: 'likes', excerpt: 'this is the one for the chips piece' })
+    expect(resolve(r, answer({ verdict: 'none', part: null, disliked: null, wanted: null, why_his: null }), 'm').judgement)
+      .toMatchObject({ verdict: 'liked', grade: 'anchored', about_origin: 'source' })
+  })
+
+  it('shows the reader what was given and what he was looking at, and his words as his', () => {
+    const r = row({ report_meta: { about: { kind: 'piece', label: 'The chips carousel', part: 'cover' }, shown: 'A cover with four images' } })
+    expect(renderRow(r)).toBe([
+      '<said source="session_report" lane="production">',
+      'What it was about (given): The chips carousel (cover)',
+      'What he was looking at: A cover with four images',
+      'Krish said: the cover is too busy, I want one image because nobody reads a busy cover',
+      '</said>',
+    ].join('\n'))
+    expect(renderRow(row())).toContain('What it was about: not given')
+  })
+})
+
+describe('two in-force instructions that contradict', () => {
+  const one = (over: Partial<InForce>): InForce => ({
+    id: 'j1', evidence_id: 'e1', venture: 'publication', about_kind: 'title', about_part: 'title', about_label: null, about_origin: 'none',
+    sense: 'avoid', topic: 'question mark title', instruction: 'an invented instruction', said_at: '2026-11-01T10:00:00Z', ...over,
+  })
+
+  it('are the same venture, kind, element and topic with the opposite sense, older first', () => {
+    const older = one({})
+    const newer = one({ id: 'j2', evidence_id: 'e2', sense: 'do', said_at: '2026-12-01T10:00:00Z' })
+    expect(conflictsOf([newer, older])).toEqual([{ venture: 'publication', older, newer }])
+  })
+
+  it('are not found across ventures, elements or topics, or when both pull the same way', () => {
+    const a = one({})
+    expect(conflictsOf([a, one({ id: 'j2', sense: 'do', venture: 'mindmake' })])).toEqual([])
+    expect(conflictsOf([a, one({ id: 'j2', sense: 'do', about_part: 'cover' })])).toEqual([])
+    expect(conflictsOf([a, one({ id: 'j2', sense: 'do', topic: 'title length' })])).toEqual([])
+    expect(conflictsOf([a, one({ id: 'j2' })])).toEqual([])
+    expect(conflictsOf([one({ topic: null }), one({ id: 'j2', sense: 'do', topic: null })])).toEqual([])
+  })
+
+  it('matches labels however they were cased or articled', () => {
+    expect(labelKey('The Cover')).toBe('cover')
+    expect(labelKey('  caption-font ')).toBe('caption font')
+    expect(labelKey('')).toBeNull()
+  })
+})
+
+describe('the stage', () => {
+  const rows = [
+    row({ id: 'e1', excerpt: 'yes' }),
+    row({ id: 'e2', excerpt: 'the cover is too busy' }),
+    row({ id: 'e3', excerpt: 'the music is too loud under the voice' }),
+  ]
+  function fakeDb(there: boolean) {
+    const log: Array<{ sql: string; params: unknown[]; write: boolean }> = []
+    const db: Db = {
+      async query<T>(sql: string, params: unknown[] = [], o?: { write?: boolean }) {
+        log.push({ sql, params, write: Boolean(o?.write) })
+        if (sql.includes("to_regclass('public.taste_judgements')")) return [{ ok: there }] as T[]
+        if (sql.includes('to_regclass')) return [{ ok: true }] as T[]
+        if (sql.includes('from public.taste_evidence e') && !sql.includes('j.in_force')) return rows as T[]
+        return [] as T[]
+      },
+      close: async () => {},
+    }
+    return { db, log }
+  }
+  const llm = (calls: { n: number }): Llm => ({ model: 'stub', structured: async () => {
+    calls.n++
+    return { failure: null, model: 'stub', data: answer({ about: null, disliked: null, wanted: null, why_his: null }) as never }
+  } })
+
+  it('writes nothing, asks no model and fails nothing while the table is missing', async () => {
+    const calls = { n: 0 }
+    const { db, log } = fakeDb(false)
+    const r = await judgePending(db, llm(calls), 'run', { write: true })
+    expect(r).toMatchObject({ missing: true, pending: 0, judged: 0 })
+    expect(calls.n).toBe(0)
+    expect(log.some(l => l.write)).toBe(false)
+    expect(log.some(l => /from public\.taste_judgements|taste_judgements j/.test(l.sql))).toBe(false)
+  })
+
+  it('in a dry run reads anyway, for the preview, and writes nothing', async () => {
+    const calls = { n: 0 }
+    const { db, log } = fakeDb(false)
+    const r = await judgePending(db, llm(calls), 'run', { write: false })
+    expect(r).toMatchObject({ missing: true, pending: 3, byRule: 1, asked: 2, judged: 3 })
+    expect(r.preview).toHaveLength(3)
+    expect(log.some(l => l.write)).toBe(false)
+  })
+
+  it('settles what the rules can with no model, and leaves the rest waiting', async () => {
+    const { db, log } = fakeDb(true)
+    const r = await judgePending(db, null, 'run', { write: true })
+    expect(r).toMatchObject({ pending: 3, byRule: 1, asked: 0, waiting: 2, judged: 1, setAside: 1 })
+    const insert = log.find(l => l.write && l.sql.includes('insert into public.taste_judgements'))!
+    expect(insert.params[1]).toBe(JUDGE_REV)
+    expect(JSON.parse(String(insert.params[0]))).toMatchObject([{ evidence_id: 'e1', kind: 'no_content', verdict: 'approval', grade: 'set_aside' }])
+  })
+
+  it('asks the model once for each remaining row, with the prompt cached, and never past its limit', async () => {
+    const calls = { n: 0 }
+    const cached: boolean[] = []
+    const { db } = fakeDb(true)
+    const counting: Llm = { model: 'stub', structured: async args => { cached.push(Boolean(args.cache)); return llm(calls).structured(args) } }
+    expect(await judgePending(db, counting, 'run', { write: true, limit: 1 })).toMatchObject({ asked: 1, waiting: 1, byRule: 1, judged: 2, unanchored: 1 })
+    expect(calls.n).toBe(1)
+    expect(cached).toEqual([true])
+    expect(JUDGE_LIMIT).toBe(150)
+  })
+
+  it('counts a row the model would not answer as failed and writes no judgement for it', async () => {
+    const { db } = fakeDb(true)
+    const refuse: Llm = { model: 'stub', structured: async () => ({ data: null, failure: 'refusal', model: 'stub' }) }
+    expect(await judgePending(db, refuse, 'run', { write: true })).toMatchObject({ asked: 2, failed: 2, judged: 1 })
+  })
+
+  it('writes a row again with no phrase of his when the database refuses it, and counts one it refuses twice', async () => {
+    const { db, log } = fakeDb(true)
+    let inserts = 0
+    const picky: Db = { ...db, query: async <T,>(sql: string, params: unknown[] = [], o?: { write?: boolean }) => {
+      if (sql.includes('insert into public.taste_judgements')) {
+        inserts++
+        const sent = JSON.parse(String(params[0])) as Array<{ evidence_id: string; disliked: string | null }>
+        // The batch, then e2 alone with its phrase, are refused; e3 is refused every time.
+        if (sent.length > 1 || sent[0]!.evidence_id === 'e3' || sent[0]!.disliked) throw new Error('refused')
+      }
+      return db.query<T>(sql, params, o)
+    } }
+    const model: Llm = { model: 'stub', structured: async () => ({ failure: null, model: 'stub',
+      data: answer({ about: 'the cover', about_kind: 'asset', disliked: 'too busy', wanted: null, why_his: null }) as never }) }
+    const r = await judgePending(picky, model, 'run', { write: true })
+    // e1 by rule, e2 without its phrase; e3 refused twice. e3's own answer had no phrase of his to keep (its words differ).
+    expect(r).toMatchObject({ judged: 2, refused: 1 })
+    expect(inserts).toBeGreaterThan(3)
+    const kept = log.filter(l => l.write && l.sql.includes('insert into public.taste_judgements')).map(l => JSON.parse(String(l.params[0])) as Array<Record<string, unknown>>)
+    expect(kept.flat().find(j => j.evidence_id === 'e2')).toMatchObject({ disliked: null, about_label: null, grade: 'unanchored' })
+  })
+
+  it('logs its counts and nothing else', () => {
+    expect(safeFields({ judgements_table_missing: 1, in_force_conflicts: 2, judge_anchored: 5, judge_words: 'leak', sitting_questions: 4, exam_items: 100 }))
+      .toEqual({ judgements_table_missing: 1, in_force_conflicts: 2, judge_anchored: 5, sitting_questions: 4, exam_items: 100 })
+  })
+})

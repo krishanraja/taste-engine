@@ -1,10 +1,10 @@
 # Quality manual
 
-**What this repository makes.** A ledger of Krish's taste: his words, the reasons read from them, the rules he approves and the floor of what he rejects. Every maker in the fleet reads the last two.
+**What this repository makes.** A ledger of Krish's taste: his words, what each was about, the reasons read from them, the instructions and rules the makers read, and the floor of what he rejects.
 
-**What 11 out of 10 means.** Freeze 100 cards and drafts he has already judged, with his verdicts hidden. A new version of the tagger or the distiller must call at least 80 right and give his stated reason on at least 60 before it ships. Then he sees 20 pairs from one maker, one of each pair made with his approved rules, and the ruled one must win 14. A rule he rewords, or a pair the rules lose, joins the frozen set. These numbers are proposals; Krish has set none of them.
+**What 11 out of 10 means.** He accepts four published pieces in five first time, with no correction ([North Star](NORTH_STAR.md)), and never gives the same correction twice in a week. Before a new version of a reader ships it calls at least 80 of 100 of his past decisions the way he did, with his verdicts hidden ([The exam](#the-exam)).
 
-**Where it stands, 24 December 2026.** That set does not exist, so nobody knows how often a tag or a claim is right. The number says 50 approved against a target of 40 by 22 February 2027, and 48 of those are groups of rejection standards ([NOW.md](../NOW.md)). The makers read 4 taste rules. Krish last decided one on 24 November, and the weekly job that drafts them has not finished a run since 28 November.
+**Where it stands, 30 December 2026.** Measured that day, read only: of 1,245 things he typed in the ledger, 837 arrived as session reports and 96 of those said what they were about. 22 sat behind a rule he approved, and three ventures had no approved rule. The judge, the sitting and the exam were built that day and none has run on live data: content-engine's `taste_judgements` migration waits on his yes, and no reader has sat the exam.
 
 ## How to use this
 
@@ -17,26 +17,59 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 
 ## The parts
 
-### Approved taste rules
+### What each thing he said was about
 
-- **Bar.** Krish approved or reworded it, a maker can apply it tomorrow, and `get_approved_taste` serves it to its own venture only. 40 by 22 February 2027 ([North Star](NORTH_STAR.md), 29 November).
+- **Bar.** Every thing he typed says what it was about, what he liked or disliked and why, each phrase his own words exactly. Words with no subject are held and count toward nothing. A bare yes and text he did not type are never taste.
+- **Good.** The invented cases in `test/judge.test.ts`: a subject the reader made up is dropped and the row is held; a subject the session sent makes it `anchored`.
+- **Bad.** 30 December: 96 of 837 session reports said what they were about. Bare approvals and text another AI wrote were on file as his words.
+- **Check.** Blocks the merge: `pnpm test` runs `test/judge.test.ts`, `test/judge-rules.test.ts`, `test/judge.int.test.ts` and `test/prompt-revisions.test.ts`. They hold the fixed rules, whose words are whose (against the database's own check), the grade, and that a held row counts toward no why, signal, claim or floor record. They do not show that the reader's verdict is right.
+- **Judge.** Nobody yet. A wrong reading is seen when an in-force instruction reaches him in the sitting or a maker.
+- **Last result.** Never run on live data. Read live after the first daily run with the table: `judge_anchored`, `judge_partial`, `judge_unanchored` and `judge_set_aside` in job `taste_daily`, and the view `taste_judgement_health`.
+- **Raise it.** Read 50 rows the judge graded `unanchored` and 50 it set aside, and mark each right or wrong by hand. Turn each wrong one into an invented case in `test/judge-rules.test.ts` or `test/judge.test.ts`. A change to a rule or the prompt takes a new revision and judges every row again, at most 150 paid calls a day.
+- **Stop when.** A read of 50 recent rows finds none graded wrongly, and fewer than one new report in ten arrives with no subject.
+
+### In-force instructions
+
+- **Bar.** A lasting instruction he types reaches the makers of that venture the same day, in his exact words, and stays until he strikes it. Only he strikes one.
+- **Good.** `test/judge.int.test.ts`: an invented instruction is in force after one run, and a struck one stays struck when its row is judged again.
+- **Bad.** Before 30 December his instruction reached makers only as a rule he approved weeks later: 22 of 1,245 statements had got that far.
+- **Check.** Blocks the merge: `pnpm test` runs `test/judge.int.test.ts` and `test/judge.test.ts`. They hold what may be in force, his exact sentence, and that two that contradict both stay in force and are counted. Whether a maker read one is Control Center's to show.
+- **Judge.** Krish, by striking one or answering a conflict in the sitting.
+- **Last result.** None yet. Read live: the view `taste_in_force`, and `judge_in_force` and `in_force_conflicts` in job `taste_daily`.
+- **Raise it.** Read the first 30 in-force instructions against what he typed. Any that is a one-off steer filed as lasting is a fault in the prompt's `standing` rule: add an invented case, then change the wording under a new revision.
+- **Stop when.** A month passes with no instruction he strikes for being misread.
+
+### Approved taste rules and the weekly sitting
+
+- **Bar.** He is asked once, in one sitting a week of at most 12 questions, only when the engine generalises or two things he said conflict. A rule he approves or rewords is one a maker can apply tomorrow.
 - **Good.** The two Make Your Mind Up taste rules he approved. Read live: the view `taste_profile_form`.
-- **Bad.** 21 December, the first reading of the number: 48 of the 50 were groups of rejection standards, so the target had been met on the day it was set.
-- **Check.** Blocks the merge: `pnpm test` runs `test/propose.test.ts` and `test/pipeline.int.test.ts`. They hold the limit of three proposals a week, that the engine never decides, and that the two kinds of approval are counted apart. They do not show that a maker used a rule.
+- **Bad.** 30 December: 251 proposals waited for him and about 45 were distinct. One source had filed 25 questions again on up to 17 days.
+- **Check.** Blocks the merge: `pnpm test` runs `test/propose.test.ts`, `test/pipeline.int.test.ts` and `test/judge.int.test.ts`. They hold that nothing open or decided is asked again, the limit of 12, that waiting questions are moved and never filed twice, one question for a contradicting pair, one shared rule for three ventures, and that the engine never decides. They do not show that a maker used a rule.
 - **Judge.** Krish, on each proposal. Nothing here may approve for him.
-- **Last result.** 22 December: 2 taste rules and 48 floor groups for Make Your Mind Up, 2 older rules with no venture, 15 rules waiting for him (NOW.md).
-- **Raise it.** Krish answers the 7 open Make Your Mind Up rules. Then give one maker the same brief with and without the rules, and record which he picks. Each draft is a paid model call.
-- **Stop when.** A rule he approved changes nothing in ten pieces. Ask him to retire it.
+- **Last result.** 22 December: 2 taste rules and 48 floor groups for Make Your Mind Up, 2 older rules with no venture, 15 rules waiting for him (NOW.md). No sitting has been filed yet.
+- **Raise it.** Read the first sitting he answers: each question he rewords says what the drafting got wrong. Then give one maker the same brief with and without the rules, and record which he picks. Each draft is a paid model call.
+- **Stop when.** He answers a sitting in one go and rewords fewer than one question in five.
+
+### The exam
+
+- **Bar.** A new version of a reader calls at least 80 of 100 of his past decisions the way he did, his verdicts hidden, before it ships.
+- **Good.** `test/exam.test.ts`: a reader that calls 80 right passes and one that calls 79 does not, and no item shows its own verdict.
+- **Bad.** Until 30 December there was no set, so nobody could say whether a new tagger or distiller was better than the last.
+- **Check.** Blocks the merge: `pnpm test` runs `test/exam.test.ts`, `test/judge.int.test.ts` and `test/prompt-revisions.test.ts`. They hold how the set is chosen, what is hidden and how a score is counted. Run by hand: `pnpm engine exam --dry-run` builds and counts the set from live data and costs nothing; adding `--model` scores a reader and is up to 100 paid calls.
+- **Judge.** His own past decisions. He sees a reader's guess before some of them, so the score compares one version with the next and is no proof of taste.
+- **Last result.** Never sat. The set has not been built from live data.
+- **Raise it.** Run `pnpm engine exam --dry-run` and write the counts here: a set that is nearly all one verdict proves little, so read `exam_kept` against `exam_turned_down` first. Then ask Krish before the first paid sitting.
+- **Stop when.** Two versions in a row clear 80 on a set with at least 30 of each verdict.
 
 ### The rejection floor
 
 - **Bar.** A standard he approved reaches makers with the words and the check he approved, and only an approved floor standard may block. A pattern is something he raised about two or more productions; a single complaint never goes to him as a rule.
 - **Good.** The floor file of 23 December, `rejection-floor.json` in content-engine's config folder: 48 groups he decided, each with its words, its date and its members.
 - **Bad.** 15 November: a run that knew nothing of his group decisions superseded 36 approved standards and rewrote the checks of 95 more (82ab074). content-engine #707 was closed unmerged.
-- **Check.** Blocks the merge: `pnpm test` runs `test/rejection.int.test.ts` and `test/rejection-floor.test.ts`. They cover his decisions, his exact words and what may be published. They do not say whether a drafted standard is a fair reading of what he said.
+- **Check.** Blocks the merge: `pnpm test` runs `test/rejection.int.test.ts` and `test/rejection-floor.test.ts`. They cover his decisions, his exact words, what may be published, and that only a group of makers whose records changed is drafted again. They do not say whether a drafted standard is a fair reading of what he said.
 - **Judge.** Krish decides groups. He approved 36 of the 48 on the floor as drafted and reworded 12.
 - **Last result.** The file of 23 December holds 321 approved standards from 446 records; 23 may block.
-- **Raise it.** Read `repeat_gate_passed_then_corrected` in the latest harness run (read live). Each one is a check that passed work he then corrected: bring him a sharper `how_to_check` for that standard. Then look at the 12 groups he reworded and change the drafting prompt where they share a fault. A new prompt revision drafts the whole floor again and costs model calls.
+- **Raise it.** Read `repeat_gate_passed_then_corrected` in the latest harness run (read live). Each one is a check that passed work he then corrected: bring him a sharper `how_to_check` for that standard. Then look at the 12 groups he reworded and change the drafting prompt where they share a fault. A new prompt revision drafts the whole floor again and costs model calls; a new rejection drafts only its own group.
 - **Stop when.** A month passes with no correction on something the floor already names.
 
 ### Claims
@@ -56,7 +89,7 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 - **Good.** "The captions are misaligned and the font is tacky" in [the posting contract](TWO_WAY.md): kept whole as taste, and filed for the auditor too.
 - **Bad.** 23 November: 109 defects had to be moved out of the rejection floor. Three days later 19 session reports were found to be no taste at all (b557277, 0e84efd, [log](history/LOG.md)).
 - **Check.** Blocks the merge: `pnpm test` runs `test/report-sort.test.ts`, `test/defects.test.ts` and `test/session-reports.test.ts`. They use invented reports. A report worded in a way no rule expects can still be sorted wrongly, and nothing compares a transcription from his voice folder with its screenshot.
-- **Judge.** The internal auditor, which reads what was sent away from taste. Nobody is set to read what stayed.
+- **Judge.** The internal auditor, which reads what was sent away from taste. What stayed is now graded by the judge ([above](#what-each-thing-he-said-was-about)).
 - **Last result.** Dry run of 26 November: 677 reports read, 19 left taste, 64 stayed as mixed.
 - **Raise it.** Read the reports filed since 26 November that name both a problem and a judgement, and mark each one right or wrong by hand. Turn each wrong one into an invented example in `test/report-sort.test.ts`.
 - **Stop when.** A read of 50 recent reports finds none misfiled.
@@ -129,10 +162,10 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 
 ### Run records and the weekly score
 
-- **Bar.** Every run leaves a row that says what it did, a run that is cut off says so, and no number is written that was not read. The score that matters is corrections per published piece, and lower is better.
+- **Bar.** Every run leaves a row that says what it did, a run that is cut off says so, and no number is written that was not read. The number is the share of pieces published in 28 days with no correction of his, and higher is better; with nothing published it has no reading.
 - **Good.** A quiet week scores as no reading, never 0 (`test/pipeline.int.test.ts`).
 - **Bad.** 5, 12 and 19 December: the weekly job was cancelled and left no row and no cost (515eac9, 82ab889).
-- **Check.** Blocks the merge: `pnpm test` runs `test/scoreboard.test.ts`, `test/meter.test.ts` and the cut-off test in `test/pipeline.int.test.ts`. Nothing raises an alarm when a scheduled run never starts; Control Center's done-check reads the rows.
+- **Check.** Blocks the merge: `pnpm test` runs `test/scoreboard.test.ts`, `test/meter.test.ts` and the cut-off and North Star tests in `test/pipeline.int.test.ts`. Nothing raises an alarm when a scheduled run never starts; Control Center's done-check reads the rows. Nothing stamps when a piece was first shown to him, so the reading counts any correction recorded against a piece.
 - **Judge.** None needed: SQL computes every number.
 - **Last result.** No run has been cut off between the fix and 22 December (NOW.md). The weekly score has had nothing to divide by since publishing stopped.
 - **Raise it.** On or after 26 December, confirm the weekly run ends with status `ok`.
@@ -150,8 +183,9 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 
 ## Focus on
 
-- Answers from Krish before more proposals: 15 were waiting on 22 December (NOW.md).
-- Whether an approved rule changes a piece. `src/score/scoreboard.ts` computes corrections per published piece, and no one has compared work made with and without a rule.
+- Reports that say what they are about. Everything downstream counts only those.
+- His first sitting, answered once. 15 taste rules were waiting on 22 December (NOW.md), and the sitting carries them.
+- Whether a piece is accepted first time. `src/score/northStar.ts` reads it, and no one has compared work made with and without a rule.
 - A weekly run that finishes. The first one with the longer limit is due on 26 December (515eac9).
 - The repeat gate, tied to his own words and a definite check (Ruling, Krish, 7 December, 63bceb2).
 
@@ -162,6 +196,8 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 - Letting a long job die without a record. It happened to the floor on 17 and 18 November (77cacc6) and to the weekly job three times in December.
 - Sending approved rules to ai-harness by pull request. It is public, and Krish closed that route on 7 December (974cb35).
 - Changing a prompt without a new revision. The distiller's wording changed on 28 October and 3 November with none (8b73a28, 4f668e0), so its older claims cannot be told apart.
+- Filing a bare yes, or text he pasted, as his words. Both were on file on 30 December.
+- Asking him what he has already answered, or the same question on another day.
 
 ## Misses that became checks
 
@@ -176,11 +212,12 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 | 19 December | A green harness log that showed nothing | `test/hygiene.test.ts` |
 | 24 December | Prompts could change under their old revision | `test/prompt-revisions.test.ts` |
 | 24 December | A tagger giving every card one answer would have looked healthy | The daily run counts it (`src/score/tagger.ts`). Nothing stops on it, because 20 saves of one kind in a row can be honest |
+| 30 December | Feedback counted with nothing to say what it was about | `test/judge.int.test.ts` |
+| 30 December | The same question could be put to him again | `test/judge.int.test.ts` |
 
 ## Open
 
-- **Krish:** answer the 7 open Make Your Mind Up rules. Nothing else moves the number.
-- **Krish:** whether the number counts only taste rules, 4 today, or keeps floor groups with a higher target (NOW.md).
-- **Krish:** whether a frozen set of his past verdicts may be kept in a private place. Each time it is used costs up to 100 paid model calls. Without it nobody can say whether a new tagger or distiller is better than the last.
-- **Any session:** the tagger's first reading, from the first daily run after this merges.
+- **Krish:** his yes to content-engine's `taste_judgements` migration. Until then the judge writes nothing and nothing is in force.
+- **Krish:** whether the first paid sitting of the exam may run (up to 100 model calls).
+- **Any session:** the judge's first reading, and the tagger's, from the first daily run after each can be read.
 - **Not provable here:** no verdict of any model reader is stored in this repository, so whether one of them always gives one answer can only be read live.

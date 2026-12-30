@@ -11,7 +11,7 @@ import { NEVERS, SORT_REV, sortStandard } from './layers.ts'
 //
 // Ruling (Krish, 2026-10-28): his rejections bind now, as his words, and the engine's standards are put to him once,
 // in one batch. So the first batch holds every standard that rests on his words, and later standards are batched at
-// most once a week, never under the ceiling's three-a-week cap. A standard he rejects is retired and never put again.
+// most once a week, in their own batch, never in the ceiling's weekly sitting. A standard he rejects is retired and never put again.
 //
 // Only patterns go to him (Krish, 2026-10-28: patterns are "more critical to follow than a one off complaint about one
 // production"): a standard whose records span FLOOR_PATTERN_MIN productions or more, counted as the floor file counts
