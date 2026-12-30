@@ -423,40 +423,46 @@ export async function judgePending(db: Db, llm: Llm | null, runId: string, opts:
     result.missing ? [JUDGE_READ] : [JUDGE_READ, JUDGE_REV],
   )
   result.pending = pending.length
-  const out: Judgement[] = []
+  // Written as the run goes, so a run that is cut off keeps what it has paid for: the rows the rules settled first, then
+  // each handful of answers as it comes back.
+  const keep = async (rows: Judgement[]): Promise<void> => {
+    const kept = opts.write ? await write(db, rows, runId, result) : rows
+    if (!opts.write) result.preview.push(...rows)
+    for (const j of kept) {
+      result.judged++
+      if (j.grade === 'anchored') result.anchored++
+      else if (j.grade === 'partial') result.partial++
+      else if (j.grade === 'unanchored') result.unanchored++
+      else result.setAside++
+      if (j.in_force) result.inForce++
+    }
+  }
+  const settled: Judgement[] = []
   const forModel: JudgeRow[] = []
   for (const r of pending) {
     const rule = ruleOf(r)
-    if (rule) { out.push(settle(r, rule)); result.byRule++ } else forModel.push(r)
+    if (rule) { settled.push(settle(r, rule)); result.byRule++ } else forModel.push(r)
   }
+  await keep(settled)
   const limit = llm ? opts.limit ?? JUDGE_LIMIT : 0
   const asking = forModel.slice(0, limit)
   result.waiting = forModel.length - asking.length
   result.asked = asking.length
-  const ask = async (r: JudgeRow): Promise<void> => {
+  const ask = async (r: JudgeRow): Promise<Judgement | null> => {
     // A row the model refused, cut off or could not be asked is failed and left for the next run.
     const res = await llm!.structured({ schema: JudgeSchema, system: JUDGE_SYSTEM, maxTokens: 2000, cache: true,
       content: [{ type: 'text', text: renderRow(r) }] }).catch(() => null)
-    if (!res?.data) { result.failed++; return }
+    if (!res?.data) { result.failed++; return null }
     result.repaired += res.repairs ?? 0
     const { judgement, dropped } = resolve(r, res.data, res.model)
     result.phrasesDropped += dropped
-    out.push(judgement)
+    return judgement
   }
   // The first call alone, so the calls after it read the cached prompt; then a few at a time.
-  if (asking.length) await ask(asking[0]!)
-  for (let i = 1; i < asking.length; i += PARALLEL) await Promise.all(asking.slice(i, i + PARALLEL).map(ask))
-
-  const kept = opts.write ? await write(db, out, runId, result) : out
-  for (const j of kept) {
-    result.judged++
-    if (j.grade === 'anchored') result.anchored++
-    else if (j.grade === 'partial') result.partial++
-    else if (j.grade === 'unanchored') result.unanchored++
-    else result.setAside++
-    if (j.in_force) result.inForce++
+  for (let i = 0; i < asking.length; i += i === 0 ? 1 : PARALLEL) {
+    const answers = await Promise.all(asking.slice(i, i + (i === 0 ? 1 : PARALLEL)).map(ask))
+    await keep(answers.filter((j): j is Judgement => j !== null))
   }
-  if (!opts.write) result.preview = out
   if (!result.missing) result.conflicts = conflictsOf(await db.query<InForce>(IN_FORCE_SQL)).length
   return result
 }
