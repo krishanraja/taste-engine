@@ -5,6 +5,7 @@ import { VOICE_PROMPT_REV, VOICE_SYSTEM, VoiceReadSchema } from '../src/collect/
 import { ClaimSchema, DISTIL_PROMPT_REV, DISTIL_SYSTEM } from '../src/distil/claims.ts'
 import { EXPLAIN_PROMPT_REV, EXPLAIN_SYSTEM, WhySchema } from '../src/explain/whys.ts'
 import { contentHash } from '../src/hash.ts'
+import { JUDGE_PROMPT_REV, JUDGE_SYSTEM, JudgeSchema } from '../src/judge/judge.ts'
 import { FLOOR_PROMPT_REV, FloorSchema, systemFor } from '../src/rejection/distil.ts'
 import { FORMAT_GROUPS, type FormatSlug } from '../src/rejection/vocab.ts'
 import { SIGNAL_PROMPT_REV, SIGNAL_SYSTEM, SignalSchema } from '../src/signal/extract.ts'
@@ -31,6 +32,7 @@ const READERS: Record<string, { rev: string; system: unknown; schema: z.ZodType 
   floor: { rev: FLOOR_PROMPT_REV, system: floorPrompts, schema: FloorSchema },
   cues: { rev: CUE_PROMPT_REV, system: CUE_SYSTEM, schema: CueGuessSchema },
   voice: { rev: VOICE_PROMPT_REV, system: VOICE_SYSTEM, schema: VoiceReadSchema },
+  judge: { rev: JUDGE_PROMPT_REV, system: JUDGE_SYSTEM, schema: JudgeSchema },
 }
 
 const KNOWN: ReadonlyArray<readonly [reader: string, rev: string, hash: string]> = [
@@ -41,6 +43,7 @@ const KNOWN: ReadonlyArray<readonly [reader: string, rev: string, hash: string]>
   ['floor', 'floor-v2', 'e82d8c9a51685d816161db7a7f94bf8b'],
   ['cues', 'cues-v1', 'e2ce18fc391c511b3a666aed4ac71d91'],
   ['voice', 'voice-v1', '7abf1c5450933d5145dd74762a69aae1'],
+  ['judge', 'judge-v1', '6cf6a64a388c499f9bb7324926e01d6d'],
 ]
 
 describe('a changed prompt takes a new revision', () => {

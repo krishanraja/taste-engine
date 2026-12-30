@@ -14,6 +14,8 @@ const ALLOWED = new Set([
   'reading_marker_sent', 'clock',
   // A weekly proposal slot never spent on a paused venture, and a run that was cut off (counts only).
   'held_paused', 'cut_off',
+  // The judge stage (src/judge/judge.ts): its table not applied yet, and in-force instructions that contradict.
+  'judgements_table_missing', 'in_force_conflicts',
 ])
 
 export function safeFields(fields: Record<string, unknown>): Record<string, unknown> {
@@ -23,7 +25,7 @@ export function safeFields(fields: Record<string, unknown>): Record<string, unkn
     // venture_mismatch is the proof a dry run gives that the code and the backfill agree, so a dry run's log shows it.
     // The harness job's repeat counters (src/publish/repeats.ts, repeatStandards.ts) were dropped here until 2026-12-19,
     // so its log said status ok and nothing else: whether it read, wrote or sent anything could not be told from it.
-    const counter = /^(seen|new|items|explain|distil|score|evidence|cues|signals|rejections|reports|venture|meter|retro|repeat|repeated|north_star|tagger)_[a-z_]+$/.test(k) && typeof v === 'number'
+    const counter = /^(seen|new|items|explain|distil|score|evidence|cues|signals|rejections|reports|venture|meter|retro|repeat|repeated|north_star|tagger|judge|sitting|exam)_[a-z_]+$/.test(k) && typeof v === 'number'
     if (!ALLOWED.has(k) && !counter) continue
     if (typeof v === 'number' || typeof v === 'boolean') out[k] = v
     else if (typeof v === 'string') out[k] = v.length <= 80 ? v : `${v.slice(0, 77)}...`

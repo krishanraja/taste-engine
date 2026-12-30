@@ -23,6 +23,7 @@ import { linkRequests } from './tag/links.ts'
 import { machineStillShas, understandCards } from './tag/understand.ts'
 import type { DriveFile } from './google.ts'
 import { explainPending } from './explain/whys.ts'
+import { judgePending } from './judge/judge.ts'
 import { extractSignals, patternsOf } from './signal/extract.ts'
 import { distil, DISTIL_PROMPT_REV } from './distil/claims.ts'
 import { capSkips, readChainCap } from './chainCap.ts'
@@ -313,6 +314,32 @@ async function reports(ctx: Ctx): Promise<void> {
   log({ stage: 'reports', dry_run: ctx.dry, ...counts })
 }
 
+/**
+ * What each thing he typed was about, what he liked or disliked, and why (src/judge/judge.ts). Fixed rules first, then
+ * one model call a row, at most 150 a run. Until content-engine's taste_judgements migration is applied a real run
+ * writes nothing and counts judgements_table_missing. A failure is recorded, never thrown. With no model the fixed
+ * rules still run and the rest wait (judge_waiting).
+ */
+async function judge(ctx: Ctx): Promise<void> {
+  const r = await judgePending(ctx.db, staged(ctx.llm, 'judge'), ctx.runId, { write: !ctx.dry }).catch(err => {
+    ctx.problems.push(`judge: ${(err as Error).name}`)
+    log({ stage: 'judge', status: 'failed', error_class: (err as Error).name })
+    return null
+  })
+  if (!r) return
+  const counts = {
+    judgements_table_missing: r.missing ? 1 : 0, judge_pending: r.pending, judge_by_rule: r.byRule, judge_asked: r.asked,
+    judge_failed: r.failed, judge_waiting: r.waiting, judge_written: r.judged, judge_anchored: r.anchored,
+    judge_partial: r.partial, judge_unanchored: r.unanchored, judge_set_aside: r.setAside, judge_in_force: r.inForce,
+    judge_phrases_dropped: r.phrasesDropped, judge_refused: r.refused, judge_repaired: r.repaired, in_force_conflicts: r.conflicts,
+  }
+  Object.assign(ctx.counts, counts)
+  if (r.failed) ctx.problems.push(`judge failed on ${r.failed} item(s)`)
+  if (r.refused) ctx.problems.push(`judge: ${r.refused} judgement(s) refused by the database`)
+  if (ctx.dry) ctx.preview.judge = r.preview
+  log({ stage: 'judge', dry_run: ctx.dry, ...counts })
+}
+
 async function daily(ctx: Ctx, cfg: ReturnType<typeof loadConfig>, now: Date): Promise<{ status: RunStatus; reason: string | null }> {
   // The page's own answers live in a ledger table too.
   if (!ctx.ledger) ctx.counts.ledger_missing = true
@@ -322,6 +349,8 @@ async function daily(ctx: Ctx, cfg: ReturnType<typeof loadConfig>, now: Date): P
   await reports(ctx)
   await cues(ctx)
   if (!ctx.ledger) return finish(ctx, Number(ctx.counts.seen ?? 0))
+  // After reports, before explain and signals: what is judged today stops or starts counting today.
+  await judge(ctx)
   if (ctx.google) {
     const items = await syncItems(ctx.db, ctx.google, !ctx.dry, ctx.machine).catch(err => { ctx.problems.push(`items: ${(err as Error).message.slice(0, 120)}`); return null })
     if (items) {
@@ -608,7 +637,7 @@ async function main(): Promise<void> {
 
   log({ stage: 'run', job: `taste_${job}`, status: outcome.status, dry_run: dry, ...ctx.counts })
   // Which stages had a problem, by their fixed names only; the messages stay out of the public log.
-  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|north star|tagger|retro)/.exec(p)?.[1] ?? 'other'))] }))
+  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|judge|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|north star|tagger|retro)/.exec(p)?.[1] ?? 'other'))] }))
   if (dry && args.includes('--preview')) {
     // Readable, so local only: preview/ is gitignored and never uploaded.
     mkdirSync('preview', { recursive: true })

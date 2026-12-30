@@ -95,3 +95,62 @@ export function classOfField(path: string): AmendClass {
 
 /** The incident one engine proposal leaves for the auditor, keyed so it is filed at most once. */
 export const proposalIncidentRef = (rowId: string): string => `engine-proposal:${rowId}`
+
+// ── What is not worth judging at all (src/judge/judge.ts) ──────────────────────────────────────────────────────────
+
+/** Bump when a rule below changes what is set aside: the judge's revision carries it (JUDGE_REV), so every row is
+ *  judged again. Kept apart from REPORT_SORT_REV, so a change here never re-sorts the session reports. */
+export const WORDS_RULES_REV = 'words-2026-12-30'
+
+const plainWords = (text: string): string[] =>
+  text.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9'+&]+/g, ' ').trim().split(' ').filter(Boolean)
+
+// A yes, and the words that ride with one. Words of judgement (love, great, perfect) are not here: with something to
+// point at they say what he thought of it, so the judge reads them.
+const APPROVE = new Set(['yes', 'yep', 'yeah', 'yup', 'y', 'ok', 'okay', 'k', 'sure', 'agreed', 'agree', 'approve', 'approved',
+  'go', 'proceed', 'continue', 'ship', 'merge', 'lgtm', 'confirm', 'confirmed', 'fine', 'correct', 'done', 'accept', 'accepted'])
+const RIDES_WITH = new Set(['please', 'pls', 'thanks', 'thank', 'you', 'it', 'this', 'that', 'them', 'these', 'those', 'all',
+  'both', 'now', 'then', 'and', 'the', 'with', 'for', 'me', 'ahead', 'do', 'on', 'to', 'direction', 'plan', 'approach',
+  'proposal', 'draft', 'version', 'option', 'one', 'looks', 'sounds', 'good', 'works', 'let\'s', 'lets', 'just'])
+const PICK = /^(?:(?:option|choice|pick|number|version|variant|go with|take|choose|let'?s go with|i'?ll take|i pick|i choose) )?(?:[a-z]|\d{1,2})(?: (?:and|or|\+|&) (?:[a-z]|\d{1,2}))*(?: please)?$/
+
+/**
+ * A bare approval or pick: "yes", "agreed", "A", "approve direction", "merge it", "looks good". It says that he said
+ * yes and nothing about what he likes, so it is never taste evidence by itself. Pure, and narrow on purpose: one word
+ * outside these lists and the text is read by the judge instead.
+ */
+export function isBareApproval(text: string): boolean {
+  const words = plainWords(text)
+  if (!words.length || words.length > 8) return false
+  if (PICK.test(words.join(' '))) return true
+  const approves = words.some(w => APPROVE.has(w)) || /^(?:looks|sounds|all) good\b/.test(words.join(' ')) || words.join(' ') === 'do it'
+  return approves && words.every(w => APPROVE.has(w) || RIDES_WITH.has(w))
+}
+
+// The marks of text a machine wrote: a fenced block, a test runner's tally, a log line, a stack frame, a prompt's opening,
+// a document's headings and tables, and a session's tags. None leans on a line break: the ledger keeps his words with
+// their white space squashed to single spaces (clip in src/evidence.ts).
+const FENCE = /```/
+const TEST_TALLY = /\b\d+ (?:passed|failed|skipped|pending)\b|\bTest Files\b|(?:^|\s)(?:PASS|FAIL) +[\w./-]+\.(?:test|spec)\.\w+/
+const LOG_LINE = /\[(?:INFO|WARN|ERROR|DEBUG)\]|\bnpm (?:ERR|WARN)!|\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}|Traceback \(most recent call last\)|\bat [\w.<>$]+ \([^)\s]*:\d+:\d+\)|(?:^|\s)[+-]{3} [ab]\/|(?:^|\s)> [\w@./-]+@[\d.]+ \w|(?:^|\s)\$ (?:npm|pnpm|npx|git|node|python3?|tsc|vitest|curl|cd|ls) /
+const PROMPT_OPENING = /^\s*(?:you are (?:claude|chatgpt|codex|gpt)\b|you are (?:an?|the) [\w -]{0,40}\b(?:assistant|agent|expert|model|engineer|writer|editor|worker|reviewer|analyst|designer|strategist)\b|system prompt:|<(?:system|instructions|task|context)[\s>]|# (?:role|task|instructions|context)\b)/i
+const SESSION_TAG = /<\/?(?:system-reminder|task-notification|command-[a-z-]+|local-command-[a-z-]+|pasted_content|function_calls)\b/
+const HEADING = /(?:^|\s)#{1,4} [A-Z]/g
+const TABLE_RULE = /\|\s*:?-{3,}:?\s*\|/
+const CODE_SPAN = /`[^`\n]+`/g
+const PATH = /(?:^|[\s(`'"])(?:\.{0,2}\/)?(?:[\w@.-]+\/)+[\w@.-]+\.(?:md|ts|tsx|js|mjs|json|ya?ml|py|sql|sh|css|html)\b|\b[\w-]+\.(?:ts|tsx|mjs|ya?ml|py|sql)\b/g
+const TOOL_NAME = /\bmcp__\w+|\b[a-z]+(?:_[a-z]+){1,5}\(|\b(?:npm|pnpm|npx|git|gh|curl|psql|python3?) [a-z-]{2,}/g
+
+/**
+ * Text that is clearly not his typing: a prompt or a report pasted from another session, a test listing, a block of
+ * code or log lines, or text with file paths and tool names throughout. Filed as his words, it would teach the engine
+ * a machine's taste. Pure. One path or one code word in a sentence of his is not enough: the marks must run through it.
+ */
+export function notHisTyping(text: string): boolean {
+  if (FENCE.test(text) || TEST_TALLY.test(text) || LOG_LINE.test(text) || PROMPT_OPENING.test(text) || SESSION_TAG.test(text)) return true
+  if ((text.match(HEADING)?.length ?? 0) >= 2 || TABLE_RULE.test(text)) return true
+  const words = text.split(/\s+/).filter(Boolean).length
+  const marks = (text.match(PATH)?.length ?? 0) + (text.match(TOOL_NAME)?.length ?? 0) + (text.match(CODE_SPAN)?.length ?? 0)
+  // Throughout: three or more, and at least one for every twenty-five words.
+  return marks >= 3 && marks * 25 >= words
+}
