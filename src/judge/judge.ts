@@ -48,6 +48,10 @@ export const JUDGE_PROMPT_REV = 'judge-v2'
 export const JUDGE_REV = `${JUDGE_PROMPT_REV} ${WORDS_RULES_REV}`
 /** The most rows one run sends to the model. */
 export const JUDGE_LIMIT = 150
+/** The most tokens one answer may take. The model's own thinking counts toward it, and on this model it is on unless
+ *  turned off: at 2000 the first real run (2026-12-30) lost 24 of 150 rows, the longer ones, before their answer was
+ *  written. Only what is used is billed. */
+export const JUDGE_MAX_TOKENS = 16000
 /** The most pending rows one run reads at all. */
 const JUDGE_READ = 5000
 const PARALLEL = 4
@@ -392,6 +396,8 @@ export interface JudgeResult {
   pending: number; byRule: number
   /** Rows sent to the model, those it gave no answer for, and those still waiting (over the limit, or no model). */
   asked: number; failed: number; waiting: number
+  /** Why the failed ones failed, by class only: refusal, max_tokens, unparsed (with where), or error. Never a word of his. */
+  failures: Record<string, number>
   /** Judgements written (or, on a dry run, that would be), by grade. */
   judged: number; anchored: number; partial: number; unanchored: number; setAside: number
   inForce: number
@@ -500,7 +506,7 @@ export async function clearWithdrawn(db: Db, write: boolean): Promise<{ withdraw
 
 /** The daily `judge` stage. With write false it reports what it would write. With no model, only the fixed rules run. */
 export async function judgePending(db: Db, llm: Llm | null, runId: string, opts: { write: boolean; limit?: number }): Promise<JudgeResult> {
-  const result: JudgeResult = { missing: false, withdrawn: 0, strikesKept: 0, pending: 0, byRule: 0, asked: 0, failed: 0, waiting: 0, judged: 0,
+  const result: JudgeResult = { missing: false, withdrawn: 0, strikesKept: 0, pending: 0, byRule: 0, asked: 0, failed: 0, failures: {}, waiting: 0, judged: 0,
     anchored: 0, partial: 0, unanchored: 0, setAside: 0, inForce: 0, phrasesDropped: 0, refused: 0, repaired: 0, conflicts: 0, preview: [] }
   result.missing = !await judgementsThere(db)
   // No table to keep a judgement in: a real run pays for nothing it cannot keep. A dry run still reads, for its preview.
@@ -548,10 +554,15 @@ export async function judgePending(db: Db, llm: Llm | null, runId: string, opts:
   result.waiting = forModel.length - asking.length
   result.asked = asking.length
   const ask = async (r: JudgeRow): Promise<Judgement | null> => {
-    // A row the model refused, cut off or could not be asked is failed and left for the next run.
-    const res = await llm!.structured({ schema: JudgeSchema, system: JUDGE_SYSTEM, maxTokens: 2000, cache: true,
+    // A row the model refused, cut off or could not be asked is failed, counted by why, and left for the next run.
+    const res = await llm!.structured({ schema: JudgeSchema, system: JUDGE_SYSTEM, maxTokens: JUDGE_MAX_TOKENS, cache: true,
       content: [{ type: 'text', text: renderRow(r) }] }).catch(() => null)
-    if (!res?.data) { result.failed++; return null }
+    if (!res?.data) {
+      const why = !res ? 'error' : res.failure === 'unparsed' && res.detail ? `unparsed (${res.detail})` : res.failure ?? 'unparsed'
+      result.failed++
+      result.failures[why] = (result.failures[why] ?? 0) + 1
+      return null
+    }
     result.repaired += res.repairs ?? 0
     const { judgement, dropped } = resolve(r, res.data, res.model)
     result.phrasesDropped += dropped

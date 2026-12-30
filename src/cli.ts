@@ -338,7 +338,7 @@ async function judge(ctx: Ctx): Promise<void> {
     judge_phrases_dropped: r.phrasesDropped, judge_refused: r.refused, judge_repaired: r.repaired, in_force_conflicts: r.conflicts,
   }
   Object.assign(ctx.counts, counts)
-  if (r.failed) ctx.problems.push(`judge failed on ${r.failed} item(s)`)
+  if (r.failed) ctx.problems.push(`judge failed on ${r.failed} item(s): ${Object.entries(r.failures).map(([why, n]) => `${why} ${n}`).sort().join(', ')}`)
   if (r.refused) ctx.problems.push(`judge: ${r.refused} judgement(s) refused by the database`)
   if (ctx.dry) ctx.preview.judge = r.preview
   log({ stage: 'judge', dry_run: ctx.dry, ...counts })

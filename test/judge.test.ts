@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Db } from '../src/db.ts'
 import type { Llm } from '../src/llm.ts'
 import {
-  JUDGE_LIMIT, JUDGE_REV, JUDGE_SYSTEM, clearWithdrawn, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven,
+  JUDGE_LIMIT, JUDGE_MAX_TOKENS, JUDGE_REV, JUDGE_SYSTEM, clearWithdrawn, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven,
   supported, verbatim, wordsOf, type InForce, type JudgeAnswer, type JudgeRow,
 } from '../src/judge/judge.ts'
 import { safeFields } from '../src/log.ts'
@@ -470,7 +470,26 @@ describe('the stage', () => {
   it('counts a row the model would not answer as failed and writes no judgement for it', async () => {
     const { db } = fakeDb(true)
     const refuse: Llm = { model: 'stub', structured: async () => ({ data: null, failure: 'refusal', model: 'stub' }) }
-    expect(await judgePending(db, refuse, 'run', { write: true })).toMatchObject({ asked: 2, failed: 2, judged: 1 })
+    expect(await judgePending(db, refuse, 'run', { write: true })).toMatchObject({ asked: 2, failed: 2, failures: { refusal: 2 }, judged: 1 })
+  })
+
+  // The first real run (2026-12-30) lost 24 of 150 rows and could not say why: the model's thinking counts toward the
+  // answer's limit, and the limit was 2000.
+  it('leaves room for the thinking before the answer, and says why each failed row failed', async () => {
+    const { db } = fakeDb(true)
+    const limits: Array<number | undefined> = []
+    let n = 0
+    const failing: Llm = { model: 'stub', structured: async args => {
+      limits.push(args.maxTokens)
+      if (n++ === 0) return { data: null, failure: 'max_tokens', model: 'stub' }
+      throw new Error('a message that could quote his words')
+    } }
+    const r = await judgePending(db, failing, 'run', { write: true })
+    expect(r).toMatchObject({ asked: 2, failed: 2, failures: { max_tokens: 1, error: 1 } })
+    expect(limits).toEqual([JUDGE_MAX_TOKENS, JUDGE_MAX_TOKENS])
+    expect(JUDGE_MAX_TOKENS).toBeGreaterThanOrEqual(16000)
+    const cut: Llm = { model: 'stub', structured: async () => ({ data: null, failure: 'unparsed', detail: 'json', model: 'stub' }) }
+    expect((await judgePending(fakeDb(true).db, cut, 'run', { write: true })).failures).toEqual({ 'unparsed (json)': 2 })
   })
 
   it('writes a row again with no phrase of his when the database refuses it, and counts one it refuses twice', async () => {
