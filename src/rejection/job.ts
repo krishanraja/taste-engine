@@ -263,7 +263,8 @@ export async function runRejections(d: RejectionsDeps): Promise<RejectionsResult
       try {
         const r = await distilFloor(d.db, d.llm, d.runId, write)
         Object.assign(counts, {
-          rejections_distil_records: r.records, rejections_distil_groups: r.groups, rejections_drafted: r.drafted,
+          rejections_distil_records: r.records, rejections_distil_groups: r.groups, rejections_distil_groups_unchanged: r.unchanged,
+          rejections_distil_records_read: r.recordsRead, rejections_drafted: r.drafted,
           rejections_standards: r.resolved, rejections_standards_written: r.written, rejections_superseded: r.superseded,
           rejections_standards_held: r.held,
           rejections_distil_skipped: r.skipped ? 1 : 0, rejections_distil_failed: r.failed, rejections_distil_repaired: r.repaired,
@@ -273,7 +274,8 @@ export async function runRejections(d: RejectionsDeps): Promise<RejectionsResult
         if (r.failed) problems.push(`rejections distil: ${r.failed} call(s) unanswered (${Object.keys(r.failures).sort().join(', ')})`)
         if (r.refused) problems.push(`rejections distil: ${r.refused} standard(s) refused by the database`)
         if (!write) preview.standards = r.preview
-        const judged = judgeRun(r.skipped ? 0 : r.records, r.resolved)
+        // Only the groups read this run can have drafted anything.
+        const judged = judgeRun(r.skipped ? 0 : r.recordsRead, r.resolved)
         if (judged.status === 'failed') problems.push(`rejections distil: ${judged.reason}`)
       } catch (err) { problem('distil', err) }
     }

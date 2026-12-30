@@ -629,6 +629,25 @@ describe('tagItems and his own words on the card', () => {
     expect(facetsOf('2')).toMatchObject({ grounded_in: [], style: { origin: 'engine_read', grounded_in: [] } })
     expect(r.grounded).toBe(1)
   })
+  it('prepares nothing to tap on a picture with none of his words, and still tags it for search', async () => {
+    const guessed = { tags: ['invented tag'], predicted: { why_here: ['an invented reason'], why_like: ['an invented like'], would_do: ['an invented use'] }, route: 'study_style' }
+    const png = (id: string) => file(id, { mimeType: 'image/png', name: `${id}.png` })
+    const h = harness([
+      { id: '1', drive_file_id: 'p', note_for_claude: null, healing: false, facets: {} },
+      { id: '2', drive_file_id: 'q', note_for_claude: null, healing: false, facets: {}, why_here: 'the way the chart is labelled' },
+      { id: '3', drive_file_id: 'd', note_for_claude: null, healing: false, facets: {} },
+    ], { answer: guessed })
+    const r = await tagItems(h.db, h.google, h.llm, new Map([['p', png('p')], ['q', png('q')], ['d', doc('d')]]))
+    const written = (id: string) => h.writes.filter(w => /set auto_tags = /.test(w.sql)).find(w => w.params[0] === id)!.params
+    // The wordless picture: its tags are kept, its guessed answers and route are not.
+    expect(written('1').slice(1, 4)).toEqual([JSON.stringify(['invented tag']), JSON.stringify({ why_here: [], why_like: [], would_do: [] }), null])
+    // A picture he said something about, and anything that is not a picture, keep theirs.
+    expect(written('2').slice(2, 4)).toEqual([JSON.stringify(guessed.predicted), 'study_style'])
+    expect(written('3').slice(2, 4)).toEqual([JSON.stringify(guessed.predicted), 'study_style'])
+    expect(r).toMatchObject({ tagged: 3, quiet: 1 })
+    // The same prompt as before: no card is read again for this.
+    expect(TAG_PROMPT_REV).toBe('tag-v4')
+  })
   it('tells the model his words lead, and lists content-engine\'s ids', () => {
     const p = tagSystemPrompt([], [])
     expect(p).toContain('they are the ground truth for why he kept it')

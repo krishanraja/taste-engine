@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  groupsOf, renderGroup, resolveStandard, standardFingerprint, distilFloor, FLOOR_CHUNK_RECORDS,
+  groupsOf, renderGroup, resolveStandard, standardFingerprint, distilFloor, FLOOR_CHUNK_RECORDS, FLOOR_PROMPT_REV,
   type DraftStandard, type FloorQuote, type FloorRecord,
 } from '../src/rejection/distil.ts'
 import {
@@ -8,7 +8,7 @@ import {
   type GroupViewRow, type MediaViewRow, type QuoteViewRow, type RecordViewRow, type RenderInput, type StandardRow, productionOf } from '../src/rejection/render.ts'
 import { floorPullBody, publishFloor, FLOOR_BRANCH, FLOOR_CLOSEOUT_LINE } from '../src/rejection/publish.ts'
 import { fileCapture, fileReportDislike, type InboxRow, type ReportEvidence } from '../src/rejection/arrivals.ts'
-import { FORMATS, FORMAT_GROUPS, type FormatSlug } from '../src/rejection/vocab.ts'
+import { FORMATS, FORMAT_GROUPS, RULES_REV, type FormatSlug } from '../src/rejection/vocab.ts'
 import { quoteKey } from '../src/rejection/file.ts'
 import { hashLine, type GitHubApi } from '../src/publish/harness.ts'
 import { contentHash } from '../src/hash.ts'
@@ -378,13 +378,59 @@ describe('distilling the floor', () => {
     expect((await distilFloor(stubDb({ cursor: 'synthetic-older-cursor', open: 3 }).db, stubLlm().llm, RUN, false)).skipped).toBe(false)
   })
 
-  it('counts a failed group and supersedes nothing, keeping its candidates until a reading succeeds', async () => {
+  it('counts a failed group and keeps its candidates until a reading of it succeeds, while the group that answered is settled', async () => {
     const s = stubDb()
     const r = await distilFloor(s.db, stubLlm(['workflow']).llm, RUN, true)
-    expect(r).toMatchObject({ groups: 2, calls: 2, failed: 1, failures: { unparsed: 1 }, resolved: 1, written: 1, superseded: 0 })
+    expect(r).toMatchObject({ groups: 2, calls: 2, failed: 1, failures: { unparsed: 1 }, resolved: 1, written: 1, superseded: 1 })
     expect(s.writes.filter(w => /^with prior as/.test(w.sql))).toHaveLength(1)
-    expect(s.writes.some(w => /set status = 'superseded'/.test(w.sql))).toBe(false)
-    expect(s.writes.some(w => /taste_watermarks/.test(w.sql))).toBe(false)
+    // Only the video makers' candidates may be superseded: the failed group's formats are not in the list.
+    const gone = s.writes.find(w => /set status = 'superseded'/.test(w.sql))!
+    expect(gone.sql).toContain('s.formats && $3::text[]')
+    expect(gone.params[2]).toEqual(['short_video', 'long_video', 'captions', 'audio'])
+    // And only its cursor is kept, so the failed group is read again next run.
+    expect(Object.keys(JSON.parse(String(s.writes.find(w => /insert into public\.taste_watermarks/.test(w.sql))!.params[1])).groups)).toEqual(['video_edit'])
+    const next = stubLlm()
+    const cursor = s.writes.find(w => /insert into public\.taste_watermarks/.test(w.sql))!.params[1] as string
+    expect(await distilFloor(stubDb({ cursor }).db, next.llm, RUN, true)).toMatchObject({ groups: 1, unchanged: 1, recordsRead: 1, calls: 1, skipped: false })
+    expect(next.groups).toEqual(['workflow'])
+  })
+
+  it('reads only the group whose records changed, and leaves every other group\'s standards alone', async () => {
+    const first = stubDb()
+    await distilFloor(first.db, stubLlm().llm, RUN, true)
+    const marks = JSON.parse(first.writes.find(w => /insert into public\.taste_watermarks/.test(w.sql))!.params[1] as string) as { v: number; groups: Record<string, string> }
+    expect(marks.v).toBe(2)
+    expect(Object.keys(marks.groups).sort()).toEqual(['video_edit', 'workflow'])
+    // The workflow group was last read from other records; the video group is as it was.
+    const s = stubDb({ cursor: JSON.stringify({ v: 2, groups: { ...marks.groups, workflow: 'synthetic-older-cursor' } }) })
+    const m = stubLlm()
+    const r = await distilFloor(s.db, m.llm, RUN, true)
+    expect(m.groups).toEqual(['workflow'])
+    expect(r).toMatchObject({ records: 2, groups: 1, unchanged: 1, recordsRead: 1, calls: 1, written: 1, skipped: false })
+    expect(s.writes.find(w => /set status = 'superseded'/.test(w.sql))!.params[2]).toEqual(['session', 'pipeline'])
+    expect(JSON.parse(String(s.writes.find(w => /insert into public\.taste_watermarks/.test(w.sql))!.params[1])).groups).toEqual(marks.groups)
+  })
+
+  it('reads nothing again on the day the watermark changes shape, when the floor is as its one old hash left it', async () => {
+    // What the watermark held until 30 December 2026: one hash of every record.
+    const legacy = contentHash({ r: [cut, asked].map(r => [r.source, r.source_ref, r.quotes.map(q => [q.id, q.attribution])]), p: FLOOR_PROMPT_REV, rules: RULES_REV })
+    const m = stubLlm()
+    expect(await distilFloor(stubDb({ cursor: legacy }).db, m.llm, RUN, true)).toMatchObject({ skipped: true, unchanged: 2, calls: 0 })
+    expect(m.groups).toEqual([])
+  })
+
+  it('supersedes the candidates of a group that lost its last record, with no model call', async () => {
+    const first = stubDb()
+    await distilFloor(first.db, stubLlm().llm, RUN, true)
+    const marks = JSON.parse(first.writes.find(w => /insert into public\.taste_watermarks/.test(w.sql))!.params[1] as string) as { groups: Record<string, string> }
+    // A group read before whose records are all gone now.
+    const s = stubDb({ cursor: JSON.stringify({ v: 2, groups: { ...marks.groups, packaging: 'synthetic-cursor-of-records-now-gone' } }) })
+    const m = stubLlm()
+    const r = await distilFloor(s.db, m.llm, RUN, true)
+    expect(m.groups).toEqual([])
+    expect(r).toMatchObject({ groups: 0, calls: 0, unchanged: 2, skipped: false, superseded: 1 })
+    expect(s.writes.find(w => /set status = 'superseded'/.test(w.sql))!.params[2]).toEqual(['cover', 'thumbnail', 'title'])
+    expect(JSON.parse(String(s.writes.find(w => /insert into public\.taste_watermarks/.test(w.sql))!.params[1])).groups).toEqual(marks.groups)
   })
 })
 

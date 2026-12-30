@@ -230,6 +230,7 @@ async function tag(ctx: Ctx, cfg: ReturnType<typeof loadConfig>, files: Map<stri
   ctx.counts.items_grounded = t.grounded
   ctx.counts.items_style_dropped = t.styleDropped
   ctx.counts.items_teaches_written = t.teachesWritten
+  ctx.counts.items_quiet = t.quiet
   if (linked) ctx.counts.waiting_for_reading = t.waitingForReading
   if (t.failed) ctx.problems.push(`tagging failed on ${t.failed} item(s): ${Object.keys(t.failures).join(', ')}`)
   const unheard = Object.values(t.unheard).reduce((a, b) => a + b, 0)

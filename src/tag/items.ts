@@ -338,6 +338,8 @@ export interface TagResult {
   styleDropped: number
   /** Cards whose `teaches` this run wrote as the engine's guess (never over his). */
   teachesWritten: number
+  /** Pictures with none of his words on them: filed and tagged for search, with no why and no one-tap answer prepared. */
+  quiet: number
   failures: Record<string, number>
   unheard: Record<string, number>
 }
@@ -415,7 +417,7 @@ export async function tagItems(db: Db, google: Google, llm: Llm, files: Map<stri
   const now = deps.now ?? Date.now
   const started = now()
   const result: TagResult = { tagged: 0, failed: 0, watched: 0, heard: 0, repaired: 0, rehead: 0, tooBig: 0, gaveUp: 0, deferred: 0, kinded: 0, feeds: 0,
-    parts: 0, fromReading: 0, waitingForReading: 0, fullRefused: 0, grounded: 0, styleDropped: 0, teachesWritten: 0, failures: {}, unheard: {} }
+    parts: 0, fromReading: 0, waitingForReading: 0, fullRefused: 0, grounded: 0, styleDropped: 0, teachesWritten: 0, quiet: 0, failures: {}, unheard: {} }
   const vocab = deps.vocab ?? PINNED_VOCAB
   // content-engine's `teaches` columns (its migration 20261122090000), written only once they exist.
   const [teachesCol] = await db.query<{ ok: boolean }>(
@@ -707,6 +709,14 @@ export async function tagItems(db: Db, google: Google, llm: Llm, files: Map<stri
     extra.style = picks
     result.styleDropped += dropped
     if (grounded.length) result.grounded++
+    // A picture with none of his words on it is still filed and tagged for search, but nothing is prepared for him to
+    // tap: no guessed why, no guessed use and no guessed route. Nobody answers those cards, so the guesses were questions
+    // put to no one (the plan of 30 December 2026: switch off, do not add). The prompt is unchanged, so no card is read
+    // again for this; what the model guessed is simply not kept.
+    const quiet = kind === 'image' && grounded.length === 0
+    const predicted = quiet ? { why_here: [], why_like: [], would_do: [] } : out.data.predicted
+    const route = quiet ? null : out.data.route
+    if (quiet) result.quiet++
     // His `teaches` (teaches_source 'krish') is never overwritten; the engine's guess is replaced on each reading.
     const teaches = dbTeaches(picks.teaches)
     const teachesSql = writeTeaches
@@ -728,7 +738,7 @@ export async function tagItems(db: Db, google: Google, llm: Llm, files: Map<stri
              kind = case when kind_source = 'krish' then kind else $12 end,
              kind_source = case when kind_source = 'krish' then kind_source else $13 end${teachesSql}
          where id = $1 and ${needsTags(9)}`,
-        [item.id, JSON.stringify(out.data.tags), JSON.stringify(out.data.predicted), out.data.route,
+        [item.id, JSON.stringify(out.data.tags), JSON.stringify(predicted), route,
           thumb ? thumb.bytes.toString('base64') : null, thumb?.mime ?? null, out.model,
           JSON.stringify({ ...mergeFacets(out.data.facets, hints, watched, hearing), ...extra, ...readFacets }), TAG_PROMPT_REV,
           words ?? watched?.transcript ?? null, seen, kind, kindSource, ...(writeTeaches ? [teaches] : [])],

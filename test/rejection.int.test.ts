@@ -790,7 +790,12 @@ runJob('the rejections job, end to end, on a real database', () => {
   const fifth: DraftStandard = { ...answer.standards[0]!, statement: 'synthetic: always leave a title card room at the top edge.' }
   const five: Llm = { model: 'stub', structured: async () => ({ failure: null, model: 'stub', data: { standards: [...answer.standards, fifth] } as never }) }
 
+  // The floor reads again only the groups of makers whose records changed. These two tests are about what a reading
+  // of every group does, so each run in them starts with no group read before.
+  const readEveryGroup = () => client.query(`delete from taste_watermarks where source = 'rejections_distil'`)
+
   it('files a reclassed record as a new version under its new label, and withdraws the old one though its quote is no longer his words', async () => {
+    await readEveryGroup()
     const r = await job(drive(dump({ rejected: [A, C], process: [Pp] })), { llm: five })
     expect(r.problems).toEqual([])
     expect(r.counts).toMatchObject({
@@ -810,18 +815,21 @@ runJob('the rejections job, end to end, on a real database', () => {
     const id = (await one(`select id::text from taste_floor_standards where statement = $1`, [fifth.statement])).id
     const status = async () => (await one(`select status from taste_floor_standards where id = $1`, [id])).status
     // His words back: the first version stands again, and a reading without the fifth standard supersedes it.
+    await readEveryGroup()
     const back = await job(drive(dump({ rejected: [A, C] })))
     expect(back.problems).toEqual([])
     expect(back.counts).toMatchObject({ rejections_quotes_reclassed: 1, rejections_records_restored: 1, rejections_records_withdrawn: 1, rejections_superseded: 1 })
     expect(await status()).toBe('superseded')
     // Drafted again: the same row, a candidate once more, and no second copy of it.
     const standards = (await tally()).standards
+    await readEveryGroup()
     const again = await job(drive(dump({ rejected: [A, C], process: [Pp] })), { llm: five })
     expect(again.problems).toEqual([])
     expect(again.counts).toMatchObject({ rejections_records_new: 0, rejections_records_restored: 1, rejections_standards_written: 1, rejections_superseded: 0 })
     expect(await status()).toBe('candidate')
     expect((await tally()).standards).toBe(standards)
     // And left as the earlier tests found it: his words standing, the fifth standard superseded.
+    await readEveryGroup()
     const last = await job(drive(dump({ rejected: [A, C] })))
     expect(last.problems).toEqual([])
     expect(await status()).toBe('superseded')
