@@ -30,12 +30,12 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 
 ### In-force instructions
 
-- **Bar.** A lasting instruction he types reaches the makers of that venture the same day, in his exact words, and stays until he strikes it. Only he strikes one.
+- **Bar.** A lasting instruction he types, whose sentence makes sense to a person who never saw the conversation, reaches the makers of that venture the same day, in his exact words, and stays until he strikes it. Only he strikes one.
 - **Good.** `test/judge.int.test.ts`: an invented instruction is in force after one run, and a struck one stays struck when its row is judged again.
 - **Bad.** Before 30 December his instruction reached makers only as a rule he approved weeks later: 22 of 1,245 statements had got that far.
 - **Check.** Blocks the merge: `pnpm test` runs `test/judge.int.test.ts` and `test/judge.test.ts`. They hold what may be in force, his exact sentence, and that two that contradict both stay in force and are counted. Whether a maker read one is Control Center's to show.
 - **Judge.** Krish, by striking one or answering a conflict in the sitting.
-- **Last result.** First real run, 30 December 2026: 29 in force, no conflicts. Read by hand the same day: 13 of the 29 have no subject, and about four of the 29 are answers to one question or steers for one piece that make no sense alone. Whether a sentence with no subject may be in force is a question for Krish. Read live: the view `taste_in_force`, and `judge_in_force` and `in_force_conflicts` in job `taste_daily`.
+- **Last result.** First real run, 30 December 2026: 29 in force, no conflicts. Read by hand the same day: 13 of the 29 have no subject, and about four of the 29 are answers to one question or steers for one piece that make no sense alone. He ruled the same day that a sentence that makes no sense alone is held (`judge-v3`); not yet run on live data. Read live, beside `judge_not_alone`: the view `taste_in_force`, and `judge_in_force` and `in_force_conflicts` in job `taste_daily`.
 - **Raise it.** Read the first 30 in-force instructions against what he typed. Any that is a one-off steer filed as lasting is a fault in the prompt's `standing` rule: add an invented case, then change the wording under a new revision.
 - **Stop when.** A month passes with no instruction he strikes for being misread.
 
@@ -217,7 +217,6 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 
 ## Open
 
-- **Krish:** whether an instruction that does not say what it is about may be in force. Today it may, when the reader calls it lasting.
 - **Krish:** whether the first paid sitting of the exam may run (up to 100 model calls).
 - **Any session:** the tagger's first reading, from the first daily run after it can be read.
 - **Not provable here:** no verdict of any model reader is stored in this repository, so whether one of them always gives one answer can only be read live.
