@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
-import { DRIVE, WEEKLY_PROPOSAL_CAP, loadConfig } from '../src/config.ts'
+import { DRIVE, loadConfig } from '../src/config.ts'
 import type { Db } from '../src/db.ts'
 import { VENTURE_STUBS } from './stubs.ts'
 import { FOLDER_MIME, type DriveFile, type Google } from '../src/google.ts'
@@ -610,9 +610,8 @@ runJob('the rejections job, end to end, on a real database', () => {
       `select s.status, s.support_n, s.krish, s.formats, s.boundary_quote_ids::text[] as boundary, p.weekly_batch_id as batch,
               p.scope->>'source' as source, p.scope->>'standard_id' as standard_id, s.id::text, p.status as decision, p.decided_by
        from taste_floor_standards s join mindmake_studio_learning_proposals p on p.id = s.proposal_id`)).rows
-    // More than the ceiling's weekly cap: the floor goes to him whole, never three at a time.
+    // The floor goes to him whole, in its own batch, never through the ceiling's weekly sitting.
     expect(standards).toHaveLength(4)
-    expect(standards.length).toBeGreaterThan(WEEKLY_PROPOSAL_CAP)
     const liked = await quoteId(L.quotes[0]!.text)
     for (const s of standards) {
       expect(s).toMatchObject({ status: 'proposed', support_n: 1, krish: 'give it room', formats: ['short_video'], boundary: [liked],

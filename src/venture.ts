@@ -30,7 +30,7 @@ export const FLOOR_VENTURE = MYMU
 export const RETRO_VENTURE = MYMU
 
 /**
- * Ventures Krish has paused. The weekly run spends none of its three questions on one: its candidates stay as they are
+ * Ventures Krish has paused. The weekly sitting spends none of its questions on one: its candidates stay as they are
  * and are counted (held_paused), and come back when he lifts the pause and its slug leaves this list. Nothing else
  * changes for a paused venture: what he saves and says is still filed. The registry has no pause of its own to read.
  *   heartside: Ruling, Krish, 2026-12-20.

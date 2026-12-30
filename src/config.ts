@@ -78,6 +78,3 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/drive.readonly',
   'https://www.googleapis.com/auth/spreadsheets.readonly',
 ] as const
-
-// At most this many claims go to Krish in one week.
-export const WEEKLY_PROPOSAL_CAP = 3

@@ -407,7 +407,9 @@ async function weekly(ctx: Ctx, now: Date): Promise<{ status: RunStatus; reason:
     if (d.failures.length) ctx.counts.distil_failures = d.failures.join(', ')
   }
   const p = await propose(ctx.db, now, !ctx.dry)
-  Object.assign(ctx.counts, { eligible: p.eligible, proposed: p.proposed, held_paused: p.held_paused })
+  Object.assign(ctx.counts, { eligible: p.eligible, proposed: p.proposed, held_paused: p.held_paused,
+    sitting_questions: p.sitting, sitting_carried: p.carried, sitting_conflicts: p.conflicts, sitting_conflicts_asked: p.conflicts_asked,
+    sitting_shared: p.shared, sitting_shared_asked: p.shared_asked })
   // Whether he is deciding what reaches him: a ceiling with proposals open for weeks is stalled (counts only).
   Object.assign(ctx.counts, await readThroughput(ctx.db, now))
   const sc = await score(ctx.db, now, !ctx.dry)

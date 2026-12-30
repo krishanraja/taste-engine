@@ -88,7 +88,7 @@ async function freshSchema(): Promise<{ client: pg.Client; db: Db }> {
     create table public.content_engine_runs (id uuid primary key default gen_random_uuid(), job text, trigger text, status text, reason text, counts jsonb, started_at timestamptz, finished_at timestamptz);
     create table public.content_ideas (id uuid primary key default gen_random_uuid(), published_at timestamptz, idea text, state text, created_at timestamptz default now(),
       meta jsonb not null default '{}', scheduled_for date, buried_at timestamptz);
-    create table public.content_edit_events (actor text, action text, occurred_at timestamptz);
+    create table public.content_edit_events (actor text, action text, occurred_at timestamptz, subject_table text, subject_id text);
     ${VENTURE_STUBS}`)
   for (const file of migrations) await client.query(readFileSync(file, 'utf8'))
   const db: Db = {
@@ -159,15 +159,22 @@ run('the whole loop, on a real database', () => {
     expect(Number((await client.query('select count(*) from taste_claims')).rows[0].count)).toBe(2)
   })
 
-  it('proposes at most three a week, form first, and never decides', async () => {
+  it('puts the claims to him in the week\'s one sitting, form first, and never decides', async () => {
     // While its venture is paused neither is put to him, and both wait where they are.
     expect(await propose(db, new Date(day(22)), true, ['publication'])).toMatchObject({ eligible: 0, proposed: 0, held_paused: 2 })
     expect((await client.query(`select count(*)::int as n from taste_claims where status = 'candidate' and proposal_id is null`)).rows[0].n).toBe(2)
     const res = await propose(db, new Date(day(22)))
-    expect(res).toMatchObject({ proposed: 2, held_paused: 0 })
-    const rows = (await client.query(`select status, decided_by, scope->>'source' as source from mindmake_studio_learning_proposals`)).rows
+    expect(res).toMatchObject({ proposed: 2, held_paused: 0, carried: 0, sitting: 2 })
+    const rows = (await client.query(
+      `select status, decided_by, scope->>'source' as source, weekly_batch_id as batch, proposed_change from mindmake_studio_learning_proposals`)).rows
     expect(rows).toHaveLength(2)
-    expect(rows.every(r => r.status === 'proposed' && r.decided_by === null && r.source === 'taste_ledger')).toBe(true)
+    expect(rows.every(r => r.status === 'proposed' && r.decided_by === null && r.source === 'taste_ledger' && r.batch === 'taste-sitting-2026-10-19')).toBe(true)
+    // Each says what it rests on by id and day, never by his words: no judgement names a subject yet.
+    for (const r of rows) {
+      expect(r.proposed_change.rests_on).toHaveLength(3)
+      expect(Object.keys(r.proposed_change.rests_on[0]).sort()).toEqual(['evidence_id', 'kind', 'label', 'part', 'said_on', 'source'])
+      expect(r.proposed_change.rests_on[0]).toMatchObject({ source: 'title_verdicts', kind: null, label: null })
+    }
     expect((await propose(db, new Date(day(22)))).proposed).toBe(0)
   })
 
@@ -197,6 +204,7 @@ run('the whole loop, on a real database', () => {
     expect(await readNorthStar(db)).toEqual({ north_star_approved: 4, north_star_taste_rules: 2, north_star_floor_decisions: 2, north_star_no_venture: 1 })
     await client.query('rollback')
   })
+
 
   it('records a run GitHub cut off as failed, once, and never beside the row the run wrote itself', async () => {
     await client.query('begin')
