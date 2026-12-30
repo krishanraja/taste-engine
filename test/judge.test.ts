@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Db } from '../src/db.ts'
 import type { Llm } from '../src/llm.ts'
 import {
-  JUDGE_LIMIT, JUDGE_REV, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven, verbatim,
+  JUDGE_LIMIT, JUDGE_REV, clearWithdrawn, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven, verbatim,
   wordsOf, type InForce, type JudgeAnswer, type JudgeRow,
 } from '../src/judge/judge.ts'
 import { safeFields } from '../src/log.ts'
@@ -253,10 +253,63 @@ describe('the stage', () => {
     const calls = { n: 0 }
     const { db, log } = fakeDb(false)
     const r = await judgePending(db, llm(calls), 'run', { write: true })
-    expect(r).toMatchObject({ missing: true, pending: 0, judged: 0 })
+    expect(r).toMatchObject({ missing: true, withdrawn: 0, strikesKept: 0, pending: 0, judged: 0 })
     expect(calls.n).toBe(0)
     expect(log.some(l => l.write)).toBe(false)
     expect(log.some(l => /from public\.taste_judgements|taste_judgements j/.test(l.sql))).toBe(false)
+  })
+
+  // He takes an answer back, or changes it: a collector withdraws the evidence row, and its judgement must stop holding
+  // his phrases in the same run. Invented ids only.
+  function clearingDb(there: boolean, counts = { gone: 2, emptied: 1 }) {
+    const { db, log } = fakeDb(there)
+    const clearing: Db = { ...db, query: async <T,>(sql: string, params: unknown[] = [], o?: { write?: boolean }) => {
+      const rows = await db.query<T>(sql, params, o)
+      if (sql.includes('delete from public.taste_judgements')) return [{ id: 'j1' }, { id: 'j2' }] as T[]
+      if (sql.includes('update public.taste_judgements j') && sql.includes('instruction = null')) return [{ id: 'j3' }] as T[]
+      if (sql.includes('as gone')) return [counts] as T[]
+      return rows
+    } }
+    return { db: clearing, log }
+  }
+
+  it('first clears the judgements of evidence he has withdrawn, and counts them', async () => {
+    const { db, log } = clearingDb(true)
+    const r = await judgePending(db, null, 'run', { write: true })
+    expect(r).toMatchObject({ missing: false, withdrawn: 3, strikesKept: 1, pending: 3 })
+    const writes = log.filter(l => l.write).map(l => l.sql)
+    const emptied = writes.findIndex(q => q.includes('update public.taste_judgements j') && q.includes('instruction = null'))
+    const deleted = writes.findIndex(q => q.includes('delete from public.taste_judgements'))
+    const inserted = writes.findIndex(q => q.includes('insert into public.taste_judgements'))
+    expect(emptied).toBe(0)
+    expect(deleted).toBe(1)
+    expect(inserted).toBeGreaterThan(deleted)
+    // Only rows whose evidence is withdrawn. One he struck is emptied and kept; only one he never struck is deleted.
+    for (const q of [writes[emptied]!, writes[deleted]!]) expect(q).toContain('e.withdrawn_at is not null')
+    expect(writes[deleted]).toContain('j.struck_at is null')
+    expect(writes[emptied]).toContain('j.struck_at is not null')
+    expect(writes[emptied]).not.toMatch(/struck_at\s*=|struck_note\s*=/)
+    for (const column of ['about_ref', 'about_label', 'about_part', 'shown', 'reader', 'liked', 'disliked', 'wanted', 'why', 'instruction']) {
+      expect(writes[emptied]).toMatch(new RegExp(`\\b${column} = null`))
+    }
+    expect(writes[emptied]).toContain('in_force = false')
+  })
+
+  it('in a dry run only counts what it would clear', async () => {
+    const { db, log } = clearingDb(true)
+    expect(await judgePending(db, null, 'run', { write: false })).toMatchObject({ withdrawn: 3, strikesKept: 1 })
+    expect(log.some(l => l.write)).toBe(false)
+    expect(log.some(l => /delete from|update public/.test(l.sql))).toBe(false)
+    // Nothing withdrawn, or a count the database did not give: nothing is cleared and nothing fails.
+    expect(await clearWithdrawn(clearingDb(true, { gone: 0, emptied: 0 }).db, false)).toEqual({ withdrawn: 0, strikesKept: 0 })
+    expect(await clearWithdrawn(fakeDb(true).db, false)).toEqual({ withdrawn: 0, strikesKept: 0 })
+    expect(await clearWithdrawn(fakeDb(true).db, true)).toEqual({ withdrawn: 0, strikesKept: 0 })
+  })
+
+  it('with the table missing a dry run clears and counts nothing', async () => {
+    const { db, log } = clearingDb(false)
+    expect(await judgePending(db, null, 'run', { write: false })).toMatchObject({ missing: true, withdrawn: 0, strikesKept: 0, pending: 3 })
+    expect(log.some(l => /delete from|update public|as gone/.test(l.sql))).toBe(false)
   })
 
   it('in a dry run reads anyway, for the preview, and writes nothing', async () => {
@@ -317,7 +370,7 @@ describe('the stage', () => {
   })
 
   it('logs its counts and nothing else', () => {
-    expect(safeFields({ judgements_table_missing: 1, in_force_conflicts: 2, judge_anchored: 5, judge_words: 'leak', sitting_questions: 4, exam_items: 100 }))
-      .toEqual({ judgements_table_missing: 1, in_force_conflicts: 2, judge_anchored: 5, sitting_questions: 4, exam_items: 100 })
+    expect(safeFields({ judgements_table_missing: 1, in_force_conflicts: 2, judge_anchored: 5, judge_withdrawn: 3, judge_strikes_kept: 1, judge_words: 'leak', sitting_questions: 4, exam_items: 100 }))
+      .toEqual({ judgements_table_missing: 1, in_force_conflicts: 2, judge_anchored: 5, judge_withdrawn: 3, judge_strikes_kept: 1, sitting_questions: 4, exam_items: 100 })
   })
 })

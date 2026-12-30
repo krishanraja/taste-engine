@@ -27,6 +27,11 @@ import { hasSecret, scrub, scrubRef } from './secrets.ts'
 // that venture the same day, in his exact words). Two in-force instructions that contradict are both left in force
 // and counted, and the weekly sitting asks him (src/publish/propose.ts). Nothing here sets or removes his strike.
 //
+// When he takes an answer back or changes it, a collector withdraws its evidence row (taste_evidence.withdrawn_at). The
+// judgement made from that row must stop holding his phrases in the same daily run, so the stage starts by clearing the
+// judgements of withdrawn evidence (clearWithdrawn): it deletes them, and one he struck is kept with nothing but the
+// strike. A judgement is derived, so a row that stands again is simply judged again.
+//
 // Until the migration is applied the stage writes nothing and counts judgements_table_missing; it never fails a run.
 
 /** The model reader's revision. A changed prompt or answer shape takes a new one (test/prompt-revisions.test.ts). */
@@ -328,6 +333,9 @@ export async function readConflicts(db: Db): Promise<Conflict[]> {
 export interface JudgeResult {
   /** content-engine's taste_judgements migration is not applied: a real run reads and writes nothing. */
   missing: boolean
+  /** Judgements of withdrawn evidence that stopped holding his phrases this run (or, on a dry run, that would), and how
+   *  many of those were kept, emptied, because they carry his strike. */
+  withdrawn: number; strikesKept: number
   /** His-words rows with no judgement at this revision, and how many of them the fixed rules settled. */
   pending: number; byRule: number
   /** Rows sent to the model, those it gave no answer for, and those still waiting (over the limit, or no model). */
@@ -401,13 +409,52 @@ async function write(db: Db, rows: Judgement[], runId: string, result: JudgeResu
   return kept
 }
 
+// A judgement of withdrawn evidence that still says anything: one of the columns that can hold his words, or in force.
+const SAYS_SOMETHING = `(j.in_force or coalesce(j.about_ref, j.about_label, j.about_part, j.shown, j.reader, j.liked, j.disliked,
+  j.wanted, j.why, j.instruction) is not null)`
+
+/**
+ * Judgements of evidence he has withdrawn stop holding his phrases. A row he never struck is deleted: the table has no
+ * rule against it, and the row is made again if the evidence stands again. A row he struck is never deleted, because
+ * his strike is his and nothing removes it. It is emptied instead: every column that can hold his words is cleared, it
+ * leaves force and it is set aside, so all that is left is the strike, and a later judgement of the same evidence still
+ * carries it (INSERT_SQL). Only rows whose evidence is withdrawn are touched. A second run changes nothing. With write
+ * false it only counts. The caller checks that the table is there.
+ */
+export async function clearWithdrawn(db: Db, write: boolean): Promise<{ withdrawn: number; strikesKept: number }> {
+  const ofWithdrawn = `from public.taste_evidence e where e.id = j.evidence_id and e.withdrawn_at is not null`
+  if (!write) {
+    const [n] = await db.query<{ gone: number; emptied: number }>(
+      `select count(*) filter (where j.struck_at is null)::int as gone,
+              count(*) filter (where j.struck_at is not null and ${SAYS_SOMETHING})::int as emptied
+       from public.taste_judgements j
+       where exists (select 1 ${ofWithdrawn})`)
+    const emptied = Number(n?.emptied ?? 0)
+    return { withdrawn: Number(n?.gone ?? 0) + emptied, strikesKept: emptied }
+  }
+  const emptied = await db.query<{ id: string }>(
+    `update public.taste_judgements j
+     set about_kind = null, about_ref = null, about_label = null, about_part = null, about_origin = 'none', shown = null,
+         reader = null, liked = null, disliked = null, wanted = null, why = null, why_origin = 'none', instruction = null,
+         in_force = false, grade = 'set_aside', scope = '{}'::jsonb
+     ${ofWithdrawn} and j.struck_at is not null and ${SAYS_SOMETHING}
+     returning j.id::text`, [], { write: true })
+  const gone = await db.query<{ id: string }>(
+    `delete from public.taste_judgements j using public.taste_evidence e
+     where e.id = j.evidence_id and e.withdrawn_at is not null and j.struck_at is null
+     returning j.id::text`, [], { write: true })
+  return { withdrawn: gone.length + emptied.length, strikesKept: emptied.length }
+}
+
 /** The daily `judge` stage. With write false it reports what it would write. With no model, only the fixed rules run. */
 export async function judgePending(db: Db, llm: Llm | null, runId: string, opts: { write: boolean; limit?: number }): Promise<JudgeResult> {
-  const result: JudgeResult = { missing: false, pending: 0, byRule: 0, asked: 0, failed: 0, waiting: 0, judged: 0, anchored: 0, partial: 0,
-    unanchored: 0, setAside: 0, inForce: 0, phrasesDropped: 0, refused: 0, repaired: 0, conflicts: 0, preview: [] }
+  const result: JudgeResult = { missing: false, withdrawn: 0, strikesKept: 0, pending: 0, byRule: 0, asked: 0, failed: 0, waiting: 0, judged: 0,
+    anchored: 0, partial: 0, unanchored: 0, setAside: 0, inForce: 0, phrasesDropped: 0, refused: 0, repaired: 0, conflicts: 0, preview: [] }
   result.missing = !await judgementsThere(db)
   // No table to keep a judgement in: a real run pays for nothing it cannot keep. A dry run still reads, for its preview.
   if (result.missing && opts.write) return result
+  // First, what he took back: before anything new is judged, and with no table there is nothing to clear.
+  if (!result.missing) Object.assign(result, await clearWithdrawn(db, opts.write))
   const [reg] = await db.query<{ ok: boolean }>(`select to_regclass('public.taste_reports') is not null as ok`)
   const reports = Boolean(reg?.ok)
   const pending = await db.query<JudgeRow>(

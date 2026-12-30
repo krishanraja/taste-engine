@@ -319,6 +319,46 @@ run('the judge, on a real database', () => {
     expect((await client.query(`select instruction from taste_in_force`)).rows).toEqual([{ instruction: 'synthetic: never put a question mark in a title again' }])
     await expect(client.query(`update taste_judgements set struck_at = null where evidence_id = $1`, [id.always])).rejects.toThrow(/a strike is never removed/)
   })
+
+  it('stops holding his phrases the run his evidence is withdrawn, keeps his strike, and judges a row again when it stands again', async () => {
+    const all = async () => (await client.query(`select count(*)::int as n from taste_judgements`)).rows[0].n as number
+    const holding = async (phrase: string) => (await client.query(`select count(*)::int as n from taste_judgements j where j::text like $1`, [`%${phrase}%`])).rows[0].n as number
+    const ofRow = async (key: string) => (await client.query(
+      `select struck_at is not null as struck, in_force, grade,
+              coalesce(about_ref, about_label, about_part, shown, reader, liked, disliked, wanted, why, instruction) is null as emptied
+       from taste_judgements where evidence_id = $1 order by created_at`, [id[key]])).rows
+    // Nothing withdrawn: nothing is cleared, and a struck row whose evidence stands is left exactly as it is.
+    expect(await judgePending(db, reader(), runId, { write: true })).toMatchObject({ withdrawn: 0, strikesKept: 0, pending: 0 })
+    expect(await all()).toBe(16)
+    expect(await ofRow('always')).toEqual([{ struck: true, in_force: true, grade: 'partial', emptied: false }, { struck: true, in_force: true, grade: 'partial', emptied: false }])
+    expect([await holding('too busy'), await holding('always put a question mark')]).toEqual([2, 2])
+
+    // He takes two answers back: one judged twice (two revisions), and the instruction he struck.
+    await client.query(`update taste_evidence set withdrawn_at = now() where id = any($1::uuid[])`, [[id.busy, id.always]])
+    // A dry run counts and writes nothing.
+    expect(await judgePending(db, reader(), runId, { write: false })).toMatchObject({ withdrawn: 4, strikesKept: 2 })
+    expect(await all()).toBe(16)
+    // The run: the two rows he never struck are deleted; the two he struck are emptied and keep the strike.
+    expect(await judgePending(db, reader(), runId, { write: true })).toMatchObject({ withdrawn: 4, strikesKept: 2, pending: 0, judged: 0 })
+    expect(await all()).toBe(14)
+    expect(await ofRow('busy')).toEqual([])
+    expect(await ofRow('always')).toEqual([{ struck: true, in_force: false, grade: 'set_aside', emptied: true }, { struck: true, in_force: false, grade: 'set_aside', emptied: true }])
+    expect([await holding('too busy'), await holding('nobody reads it'), await holding('A synthetic cover'), await holding('always put a question mark')]).toEqual([0, 0, 0, 0])
+    // Every other row is untouched.
+    expect(await judgement('never')).toMatchObject({ in_force: true, instruction: 'synthetic: never put a question mark in a title again', struck: false })
+    expect(await judgement('wrong')).toMatchObject({ disliked: 'still wrong', grade: 'unanchored' })
+    // A second run clears nothing more.
+    expect(await judgePending(db, reader(), runId, { write: true })).toMatchObject({ withdrawn: 0, strikesKept: 0 })
+    expect(await all()).toBe(14)
+
+    // The evidence stands again (he gave the answer back as it was): the deleted judgement is made again, and the
+    // instruction he struck does not come back into force.
+    await client.query(`update taste_evidence set withdrawn_at = null where id = any($1::uuid[])`, [[id.busy, id.always]])
+    expect(await judgePending(db, reader(), runId, { write: true })).toMatchObject({ withdrawn: 0, pending: 1, asked: 1, judged: 1, anchored: 1 })
+    expect(await judgement('busy')).toMatchObject({ about_label: 'A synthetic carousel', disliked: 'too busy', why: 'because nobody reads it', grade: 'anchored' })
+    expect((await ofRow('always')).every(r => r.struck && !r.in_force)).toBe(true)
+    expect((await client.query(`select instruction from taste_in_force`)).rows).toEqual([{ instruction: 'synthetic: never put a question mark in a title again' }])
+  })
 })
 
 run('one sitting, and nothing asked twice', () => {

@@ -320,7 +320,8 @@ async function reports(ctx: Ctx): Promise<void> {
  * What each thing he typed was about, what he liked or disliked, and why (src/judge/judge.ts). Fixed rules first, then
  * one model call a row, at most 150 a run. Until content-engine's taste_judgements migration is applied a real run
  * writes nothing and counts judgements_table_missing. A failure is recorded, never thrown. With no model the fixed
- * rules still run and the rest wait (judge_waiting).
+ * rules still run and the rest wait (judge_waiting). It starts by clearing the judgements of evidence he has withdrawn
+ * (judge_withdrawn; judge_strikes_kept of them are kept, emptied, because he struck them).
  */
 async function judge(ctx: Ctx): Promise<void> {
   const r = await judgePending(ctx.db, staged(ctx.llm, 'judge'), ctx.runId, { write: !ctx.dry }).catch(err => {
@@ -330,7 +331,8 @@ async function judge(ctx: Ctx): Promise<void> {
   })
   if (!r) return
   const counts = {
-    judgements_table_missing: r.missing ? 1 : 0, judge_pending: r.pending, judge_by_rule: r.byRule, judge_asked: r.asked,
+    judgements_table_missing: r.missing ? 1 : 0, judge_withdrawn: r.withdrawn, judge_strikes_kept: r.strikesKept,
+    judge_pending: r.pending, judge_by_rule: r.byRule, judge_asked: r.asked,
     judge_failed: r.failed, judge_waiting: r.waiting, judge_written: r.judged, judge_anchored: r.anchored,
     judge_partial: r.partial, judge_unanchored: r.unanchored, judge_set_aside: r.setAside, judge_in_force: r.inForce,
     judge_phrases_dropped: r.phrasesDropped, judge_refused: r.refused, judge_repaired: r.repaired, in_force_conflicts: r.conflicts,
