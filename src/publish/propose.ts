@@ -148,11 +148,14 @@ export function sharedCandidates(rows: SharedCandidate[], min = SHARED_MIN_VENTU
 
 export const conflictKey = (c: Conflict): string => contentHash([c.older.evidence_id, c.newer.evidence_id].sort())
 
-/** The question two contradicting instructions put to him. Both are his own words, shown so he can say which holds. */
+/**
+ * The question two contradicting instructions put to him. Both are his own words, shown so he can say which holds. His
+ * answer changes nothing here: only his own strike takes an instruction out of force, so the question says so.
+ */
 export function conflictQuestion(c: Conflict): string {
   const on = c.newer.about_part ? ` about ${c.newer.about_part}` : ''
   const day = (iso: string) => iso.slice(0, 10)
-  return `Two standing instructions of yours for ${ventureName(c.venture)}${on} pull opposite ways. On ${day(c.older.said_at)} you said: "${c.older.instruction}" On ${day(c.newer.said_at)} you said: "${c.newer.instruction}" Both are in force until you strike one. Approve to keep the newer one, or reword to say what holds.`
+  return `Two standing instructions of yours for ${ventureName(c.venture)}${on} pull opposite ways. On ${day(c.older.said_at)} you said: "${c.older.instruction}". On ${day(c.newer.said_at)} you said: "${c.newer.instruction}". Both stay in force until you strike one. Strike the one that no longer holds, then approve this. Reject it if both hold.`
 }
 
 /** What a claim rests on, for the proposal: ids and labels, never his words. A label is shown only when the session

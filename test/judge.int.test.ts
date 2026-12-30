@@ -435,8 +435,8 @@ run('one sitting, and nothing asked twice', () => {
     const [conflict, shared] = asked
     expect(conflict).toMatchObject({ batch: 'taste-sitting-2027-01-04', evidence: 2, scope: { source: 'taste_in_force_conflict', venture: 'mindmake' } })
     expect(conflict.assertion).toBe('Two standing instructions of yours for Mindmake about opening pull opposite ways. On 2026-11-11 you said: '
-      + '"synthetic: never open on a statistic" On 2026-11-12 you said: "synthetic: always open on a statistic" Both are in force until you strike one. '
-      + 'Approve to keep the newer one, or reword to say what holds.')
+      + '"synthetic: never open on a statistic". On 2026-11-12 you said: "synthetic: always open on a statistic". Both stay in force until you strike one. '
+      + 'Strike the one that no longer holds, then approve this. Reject it if both hold.')
     // One rule for every venture, in the vocabulary's own words, and each venture's own rules untouched.
     expect(shared).toMatchObject({ batch: 'taste-sitting-2027-01-04', evidence: 3,
       scope: { source: 'taste_ledger', venture: 'shared', attribute: 'tone.plain_words', polarity: 'likes', shared_from: ['heartside', 'mindmake', 'publication'] } })
