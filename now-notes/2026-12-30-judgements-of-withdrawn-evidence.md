@@ -1,4 +1,0 @@
-Status: When Krish takes an answer back or changes it, a collector withdraws that piece of evidence. The judge stage now starts by clearing the judgements made from withdrawn evidence, in the same daily run, so the judgements table no longer holds his phrases from it. A judgement he never struck is deleted, and it is made again if the evidence stands again. A judgement he struck is never deleted: it is emptied and keeps only the strike, so an instruction he struck cannot come back into force. Checked on invented rows against a local database with content-engine's real migrations. It has not run on live data.
-Changed: 2026-12-30 `src/judge/judge.ts` has `clearWithdrawn`, and the daily run counts `judge_withdrawn` and `judge_strikes_kept`. `docs/HOW_IT_WORKS.md` says so.
-Next: read `judge_withdrawn` and `judge_written` in the counts of the next daily run, now that content-engine's judgements table is in the live database.
-North Star check (2026-12-30): holds.
