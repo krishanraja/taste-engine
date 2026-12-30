@@ -15,6 +15,7 @@ import { JUDGE_REV, judgePending, readConflicts, type JudgeAnswer } from '../src
 import { judgementsThere } from '../src/judge/held.ts'
 import { SITTING_MAX, eligibleSql, propose, type Eligible } from '../src/publish/propose.ts'
 import { readNorthStar } from '../src/score/northStar.ts'
+import { buildExamSet, examCounts, scoreExam } from '../src/exam/exam.ts'
 
 // The judge and everything that reads it, against a real Postgres with content-engine's real migrations and a stub in
 // place of the model. Synthetic rows only: nothing here is anything Krish said or any real report. TASTE_MIGRATION is
@@ -449,5 +450,49 @@ run('one sitting, and nothing asked twice', () => {
     expect(await propose(db, next, true, [])).toMatchObject({ conflicts: 1, conflicts_asked: 0, shared: 1, shared_asked: 0 })
     await client.query(`update mindmake_studio_learning_proposals set status = 'rejected', decided_at = now(), decided_by = 'Krish' where status = 'proposed'`)
     expect(await propose(db, new Date('2027-02-10T12:00:00Z'), true, [])).toMatchObject({ conflicts_asked: 0, shared_asked: 0, carried: 0, proposed: 0 })
+  })
+})
+
+run('the exam, on a real database', () => {
+  let client: pg.Client
+  let db: Db
+  beforeAll(async () => { ({ client, db } = await freshSchema(listed)) }, 60_000)
+  afterAll(async () => { await client?.end() })
+
+  it('builds the same set from what he has decided, oldest first, with his verdicts for scoring only', async () => {
+    const decided = (statement: string, status: string, at: string, scope: object = { source: 'taste_ledger', venture: 'publication' }) => client.query(
+      `insert into mindmake_studio_learning_proposals (weekly_batch_id, proposal_class, assertion, scope, evidence_event_ids, independent_session_count,
+         independent_job_count, regression_cases, proposed_change, status, decided_at, decided_by)
+       values ('t', 'taste', $1, $2, '{}', 1, 0, '[]', $3, $4, case when $4 <> 'proposed' then $5::timestamptz end, case when $4 <> 'proposed' then 'Krish' end)`,
+      [`${statement} (In his words: "synthetic words")`, JSON.stringify(scope), JSON.stringify({ statement }), status, at])
+    await decided('A synthetic rule he approved.', 'approved', day(2))
+    await decided('A synthetic rule he turned down.', 'rejected', day(1))
+    await decided('A synthetic rule he reworded.', 'corrected', day(3))
+    await decided('A synthetic rule still waiting.', 'proposed', day(4))
+    await decided('A synthetic question about two instructions.', 'approved', day(5), { source: 'taste_in_force_conflict', venture: 'publication' })
+    await writeEvidence(db, [
+      { ...TITLE, sourceRef: 'synthetic-picked', title: 'A synthetic title he picked', occurredAt: day(6) },
+      { ...TITLE, sourceRef: 'synthetic-dropped', title: 'A synthetic title he turned down', polarity: 'dislikes', attribution: 'krish_action', excerpt: null, occurredAt: day(7) },
+    ], runId)
+    const set = await buildExamSet(db)
+    expect(set.map(i => [i.kind, i.shown, i.verdict])).toEqual([
+      ['proposal', 'A synthetic rule he turned down.', 'turned_down'],
+      ['proposal', 'A synthetic rule he approved.', 'kept'],
+      ['proposal', 'A synthetic rule he reworded.', 'kept'],
+      ['title', 'A synthetic title he picked', 'kept'],
+      ['title', 'A synthetic title he turned down', 'turned_down'],
+    ])
+    // His words are never part of what is shown.
+    expect(JSON.stringify(set)).not.toContain('synthetic words')
+    expect(examCounts(await buildExamSet(db))).toEqual(examCounts(set))
+    expect(examCounts(set)).toMatchObject({ exam_items: 5, exam_proposals: 3, exam_titles: 2, exam_rejections: 0, exam_kept: 3, exam_turned_down: 2 })
+
+    const seen: string[] = []
+    const llm: Llm = { model: 'stub', structured: async args => {
+      seen.push((args.content[0] as { text: string }).text)
+      return { failure: null, model: 'stub', data: { verdict: 'kept', reason: 'A synthetic reason.' } as never }
+    } }
+    expect(await scoreExam(db, llm, set)).toMatchObject({ asked: 5, right: 3, failed: 0, pct: 60, passed: null })
+    expect(seen).toHaveLength(5)
   })
 })

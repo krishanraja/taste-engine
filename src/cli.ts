@@ -24,6 +24,7 @@ import { machineStillShas, understandCards } from './tag/understand.ts'
 import type { DriveFile } from './google.ts'
 import { explainPending } from './explain/whys.ts'
 import { judgePending } from './judge/judge.ts'
+import { EXAM_BAR, EXAM_PROMPT_REV, buildExamSet, examCounts, scoreExam } from './exam/exam.ts'
 import { extractSignals, patternsOf } from './signal/extract.ts'
 import { distil, DISTIL_PROMPT_REV } from './distil/claims.ts'
 import { capSkips, readChainCap } from './chainCap.ts'
@@ -533,6 +534,25 @@ async function retroJob(ctx: Ctx, now: Date, force: boolean): Promise<{ status: 
   return finish(ctx, report.scored)
 }
 
+// The exam (src/exam/exam.ts): things he already decided, with his verdict hidden. Without --model it only builds and
+// counts the set, which costs nothing. With it a reader is asked each item (one paid call each) and scored against the
+// bar. The set and the answers go only to preview/, which is gitignored: never to this repository or its logs.
+async function exam(ctx: Ctx): Promise<{ status: RunStatus; reason: string | null }> {
+  const items = await buildExamSet(ctx.db)
+  Object.assign(ctx.counts, examCounts(items), { exam_bar: EXAM_BAR })
+  ctx.preview.exam = { set: items }
+  if (ctx.llm && items.length) {
+    const s = await scoreExam(ctx.db, staged(ctx.llm, 'exam'), items)
+    Object.assign(ctx.counts, { exam_asked: s.asked, exam_right: s.right, exam_failed: s.failed, exam_rev: EXAM_PROMPT_REV })
+    if (s.pct !== null) ctx.counts.exam_score_pct = s.pct
+    if (s.passed !== null) ctx.counts.exam_passed = s.passed ? 1 : 0
+    if (s.failed) ctx.problems.push(`exam: the reader gave no answer for ${s.failed} item(s)`)
+    ctx.preview.exam = { set: items, answers: s.answers }
+  }
+  log({ stage: 'exam', dry_run: ctx.dry, ...ctx.counts })
+  return finish(ctx, items.length)
+}
+
 function finish(ctx: Ctx, input: number): { status: RunStatus; reason: string | null } {
   if (ctx.problems.length) return { status: 'failed', reason: ctx.problems.join('; ').slice(0, 600) }
   if (input === 0) return { status: 'skipped', reason: 'no input' }
@@ -572,8 +592,8 @@ async function main(): Promise<void> {
   const proposeFloor = args.includes('--propose')
   // The run of this job that GitHub stopped, recorded by the workflow's last step (src/runs.ts, recordCutOff).
   if (job === 'cut-off') return cutOff(args[1] ?? '', trigger, clock)
-  if (job !== 'daily' && job !== 'weekly' && job !== 'harness' && job !== 'cards' && job !== 'rejections' && job !== 'retro') {
-    console.error('usage: engine daily|weekly|harness|cards|rejections|retro [--dry-run] [--no-model] [--cron] [--clock] [--preview] [--propose] [--force]\n       engine cut-off <job> [--cron] [--clock]')
+  if (job !== 'daily' && job !== 'weekly' && job !== 'harness' && job !== 'cards' && job !== 'rejections' && job !== 'retro' && job !== 'exam') {
+    console.error('usage: engine daily|weekly|harness|cards|rejections|retro [--dry-run] [--no-model] [--cron] [--clock] [--preview] [--propose] [--force]\n       engine exam [--dry-run] [--model]\n       engine cut-off <job> [--cron] [--clock]')
     process.exit(2)
   }
   const cfg = loadConfig()
@@ -603,7 +623,13 @@ async function main(): Promise<void> {
   // A scheduled run without its credentials is a broken run, not a quiet one.
   // The harness job reads the database and GitHub only: no Google, no model.
   // The retrospective reads the database only: no Google, no model.
-  if (job !== 'harness' && job !== 'retro') {
+  // The exam reads the database only, and asks a model only when told to (--model): it is paid, one call an item.
+  if (job === 'exam') {
+    if (args.includes('--model')) {
+      if (cfg.ANTHROPIC_API_KEY) ctx.llm = anthropicLlm(cfg, meter, job)
+      else ctx.problems.push('ANTHROPIC_API_KEY not configured: the exam set was built and no reader was scored')
+    }
+  } else if (job !== 'harness' && job !== 'retro') {
     if (googleConfigured(cfg)) ctx.google = await connectGoogle(cfg)
     else if (!dry) ctx.problems.push('Google service account not configured: Drive and Inspiration cards skipped')
     if (cfg.ANTHROPIC_API_KEY && !noModel) ctx.llm = anthropicLlm(cfg, meter, job)
@@ -614,6 +640,7 @@ async function main(): Promise<void> {
   try {
     outcome = job === 'daily' ? await daily(ctx, cfg, started) : job === 'weekly' ? await weekly(ctx, started) : job === 'cards' ? await cards(ctx, cfg)
       : job === 'rejections' ? await rejections(ctx, cfg, started, proposeFloor) : job === 'retro' ? await retroJob(ctx, started, args.includes('--force'))
+      : job === 'exam' ? await exam(ctx)
       : await harness(ctx, cfg)
   } catch (err) {
     outcome = { status: 'failed', reason: `${(err as Error).name}: ${(err as Error).message}`.slice(0, 600) }
@@ -640,8 +667,8 @@ async function main(): Promise<void> {
 
   log({ stage: 'run', job: `taste_${job}`, status: outcome.status, dry_run: dry, ...ctx.counts })
   // Which stages had a problem, by their fixed names only; the messages stay out of the public log.
-  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|judge|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|north star|tagger|retro)/.exec(p)?.[1] ?? 'other'))] }))
-  if (dry && args.includes('--preview')) {
+  if (outcome.reason) console.log(JSON.stringify({ reason_class: outcome.status, problems: ctx.problems.length, problem_at: [...new Set(ctx.problems.map(p => /^(collect \w+|withdraw \w+|reports venture|items|link|understand|cues|tagging|no words heard|explain|judge|signals|distil|harness|rejections \w+|rejections|taste ledger|Google|ANTHROPIC_API_KEY|run with --no-model|meter|north star|tagger|retro|exam)/.exec(p)?.[1] ?? 'other'))] }))
+  if ((dry && args.includes('--preview')) || job === 'exam') {
     // Readable, so local only: preview/ is gitignored and never uploaded.
     mkdirSync('preview', { recursive: true })
     writeFileSync(`preview/${job}-${started.toISOString().slice(0, 19).replace(/:/g, '-')}.json`,
