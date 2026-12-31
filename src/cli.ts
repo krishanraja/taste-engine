@@ -334,11 +334,11 @@ async function judge(ctx: Ctx): Promise<void> {
     judgements_table_missing: r.missing ? 1 : 0, judge_withdrawn: r.withdrawn, judge_strikes_kept: r.strikesKept,
     judge_pending: r.pending, judge_by_rule: r.byRule, judge_asked: r.asked,
     judge_failed: r.failed, judge_waiting: r.waiting, judge_written: r.judged, judge_anchored: r.anchored,
-    judge_partial: r.partial, judge_unanchored: r.unanchored, judge_set_aside: r.setAside, judge_in_force: r.inForce,
+    judge_partial: r.partial, judge_unanchored: r.unanchored, judge_set_aside: r.setAside, judge_in_force: r.inForce, judge_not_alone: r.notAlone,
     judge_phrases_dropped: r.phrasesDropped, judge_refused: r.refused, judge_repaired: r.repaired, in_force_conflicts: r.conflicts,
   }
   Object.assign(ctx.counts, counts)
-  if (r.failed) ctx.problems.push(`judge failed on ${r.failed} item(s)`)
+  if (r.failed) ctx.problems.push(`judge failed on ${r.failed} item(s): ${Object.entries(r.failures).map(([why, n]) => `${why} ${n}`).sort().join(', ')}`)
   if (r.refused) ctx.problems.push(`judge: ${r.refused} judgement(s) refused by the database`)
   if (ctx.dry) ctx.preview.judge = r.preview
   log({ stage: 'judge', dry_run: ctx.dry, ...counts })

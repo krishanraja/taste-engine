@@ -90,11 +90,11 @@ const day = (n: number) => `2026-11-${String(n).padStart(2, '0')}T12:00:00.000Z`
 const ANSWERS: Record<string, Partial<JudgeAnswer>> = {
   'too busy': { verdict: 'disliked', part: 'the cover', disliked: 'too busy', why_his: 'because nobody reads it', about: 'a subject the reader made up' },
   'still wrong': { verdict: 'disliked', disliked: 'still wrong' },
-  'never put a question mark': { verdict: 'instruction', part: 'the title', standing: 'lasting', sense: 'avoid', topic: 'question mark title',
+  'never put a question mark': { verdict: 'instruction', part: 'the title', standing: 'lasting', stands_alone: true, sense: 'avoid', topic: 'question mark title',
     instruction: 'synthetic: never put a question mark in a title again' },
-  'always put a question mark': { verdict: 'instruction', part: 'the title', standing: 'lasting', sense: 'do', topic: 'Question mark title',
+  'always put a question mark': { verdict: 'instruction', part: 'the title', standing: 'lasting', stands_alone: true, sense: 'do', topic: 'Question mark title',
     instruction: 'synthetic: always put a question mark in a title' },
-  'three questions': { kind: 'way_of_working', verdict: 'instruction', standing: 'lasting', sense: 'avoid', topic: 'several questions',
+  'three questions': { kind: 'way_of_working', verdict: 'instruction', standing: 'lasting', stands_alone: true, sense: 'avoid', topic: 'several questions',
     instruction: 'synthetic: stop asking me three questions at once' },
   'say what happens': { verdict: 'none', liked: 'say what happens', disliked: 'a phrase he never typed' },
   'the ending drags': { verdict: 'disliked', about: 'the closing section', about_kind: 'draft', disliked: 'the ending drags every single time' },
@@ -107,7 +107,7 @@ const reader = (seen: string[] = []): Llm => ({
     const key = Object.keys(ANSWERS).find(k => text.includes(k))
     const data: JudgeAnswer = {
       kind: 'taste', verdict: 'none', about: null, about_kind: null, part: null, liked: null, disliked: null, wanted: null,
-      why_his: null, why_guess: null, standing: 'unknown', instruction: null, sense: null, topic: null, ...(key ? ANSWERS[key] : {}),
+      why_his: null, why_guess: null, standing: 'unknown', instruction: null, stands_alone: null, sense: null, topic: null, ...(key ? ANSWERS[key] : {}),
     }
     return { failure: null, model: 'stub-reader', data: data as never }
   },
@@ -572,7 +572,7 @@ run('context recovered for reports filed with no subject, on a real database', (
     seen.push(text)
     const data: JudgeAnswer = {
       kind: 'taste', verdict: 'none', about: null, about_kind: null, part: null, liked: null, disliked: null, wanted: null,
-      why_his: null, why_guess: null, standing: 'unknown', instruction: null, sense: null, topic: null,
+      why_his: null, why_guess: null, standing: 'unknown', instruction: null, stands_alone: null, sense: null, topic: null,
       ...SAYS[Object.keys(SAYS).find(k => text.includes(k))!],
     }
     return { failure: null, model: 'stub-reader', data: data as never }

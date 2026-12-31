@@ -24,18 +24,18 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 - **Bad.** 30 December: 96 of 837 session reports said what they were about. Bare approvals and text another AI wrote were on file as his words.
 - **Check.** Blocks the merge: `pnpm test` runs `test/judge.test.ts`, `test/judge-rules.test.ts`, `test/judge.int.test.ts` and `test/prompt-revisions.test.ts`. They hold the fixed rules, whose words are whose (against the database's own check), the grade, and that a held row counts toward no why, signal, claim or floor record. They do not show that the reader's verdict is right.
 - **Judge.** Nobody yet. A wrong reading is seen when an in-force instruction reaches him in the sitting or a maker.
-- **Last result.** Never run on live data. Read live after the first daily run with the table: `judge_anchored`, `judge_partial`, `judge_unanchored` and `judge_set_aside` in job `taste_daily`, and the view `taste_judgement_health`.
+- **Last result.** First real run, 30 December 2026 (GitHub run 52856423487): 150 rows asked, 126 answered, 24 failed, so the run is recorded as failed. With the 16 the rules settled, 142 filed: 12 anchored, 65 partial, 21 unanchored, 44 set aside. No phrase had to be dropped as not his. The answer limit was 2000 tokens and the model's thinking counts toward it; it is now 16000, and a run records why each row failed. That the limit was the cause is inferred until a run shows it. Nobody has marked the verdicts right or wrong yet. Read live: `judge_anchored`, `judge_partial`, `judge_unanchored` and `judge_set_aside` in job `taste_daily`, and the view `taste_judgement_health`.
 - **Raise it.** Read 50 rows the judge graded `unanchored` and 50 it set aside, and mark each right or wrong by hand. Turn each wrong one into an invented case in `test/judge-rules.test.ts` or `test/judge.test.ts`. A change to a rule or the prompt takes a new revision and judges every row again, at most 150 paid calls a day.
 - **Stop when.** A read of 50 recent rows finds none graded wrongly, and fewer than one new report in ten arrives with no subject.
 
 ### In-force instructions
 
-- **Bar.** A lasting instruction he types reaches the makers of that venture the same day, in his exact words, and stays until he strikes it. Only he strikes one.
+- **Bar.** A lasting instruction he types, whose sentence makes sense to a person who never saw the conversation, reaches the makers of that venture the same day, in his exact words, and stays until he strikes it. Only he strikes one.
 - **Good.** `test/judge.int.test.ts`: an invented instruction is in force after one run, and a struck one stays struck when its row is judged again.
 - **Bad.** Before 30 December his instruction reached makers only as a rule he approved weeks later: 22 of 1,245 statements had got that far.
 - **Check.** Blocks the merge: `pnpm test` runs `test/judge.int.test.ts` and `test/judge.test.ts`. They hold what may be in force, his exact sentence, and that two that contradict both stay in force and are counted. Whether a maker read one is Control Center's to show.
 - **Judge.** Krish, by striking one or answering a conflict in the sitting.
-- **Last result.** None yet. Read live: the view `taste_in_force`, and `judge_in_force` and `in_force_conflicts` in job `taste_daily`.
+- **Last result.** First real run, 30 December 2026: 29 in force, no conflicts. Read by hand the same day: 13 of the 29 have no subject, and about four of the 29 are answers to one question or steers for one piece that make no sense alone. He ruled the same day that a sentence that makes no sense alone is held (`judge-v3`); not yet run on live data. Read live, beside `judge_not_alone`: the view `taste_in_force`, and `judge_in_force` and `in_force_conflicts` in job `taste_daily`.
 - **Raise it.** Read the first 30 in-force instructions against what he typed. Any that is a one-off steer filed as lasting is a fault in the prompt's `standing` rule: add an invented case, then change the wording under a new revision.
 - **Stop when.** A month passes with no instruction he strikes for being misread.
 
@@ -217,7 +217,6 @@ This page is public. Add nothing Krish typed, no wording of a rule and no size o
 
 ## Open
 
-- **Krish:** his yes to content-engine's `taste_judgements` migration. Until then the judge writes nothing and nothing is in force.
 - **Krish:** whether the first paid sitting of the exam may run (up to 100 model calls).
-- **Any session:** the judge's first reading, and the tagger's, from the first daily run after each can be read.
+- **Any session:** the tagger's first reading, from the first daily run after it can be read.
 - **Not provable here:** no verdict of any model reader is stored in this repository, so whether one of them always gives one answer can only be read live.

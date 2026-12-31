@@ -29,9 +29,10 @@ import { hasSecret, scrub, scrubRef } from './secrets.ts'
 //                 drops any that holds secret-shaped text, drops a subject the model named that his words and that
 //                 context do not hold (supported), and grades the row by rule (gradeOf). Never the model.
 //
-// A lasting taste instruction graded anchored or partial is written in force with his exact sentence, so makers read
+// A lasting taste instruction that makes sense alone is written in force with his exact sentence, so makers read
 // it the same day through the taste_in_force view (Ruling, Krish, 2026-12-30: an instruction he types is in force for
-// that venture the same day, in his exact words). Two in-force instructions that contradict are both left in force
+// that venture the same day, in his exact words). One that would mean nothing to a person who never saw the conversation
+// is held (Ruling, Krish, 2026-12-30: hold the instructions that make no sense alone). Two in-force instructions that contradict are both left in force
 // and counted, and the weekly sitting asks him (src/publish/propose.ts). Nothing here sets or removes his strike.
 //
 // When he takes an answer back or changes it, a collector withdraws its evidence row (taste_evidence.withdrawn_at). The
@@ -42,12 +43,16 @@ import { hasSecret, scrub, scrubRef } from './secrets.ts'
 // Until the migration is applied the stage writes nothing and counts judgements_table_missing; it never fails a run.
 
 /** The model reader's revision. A changed prompt or answer shape takes a new one (test/prompt-revisions.test.ts). */
-export const JUDGE_PROMPT_REV = 'judge-v2'
+export const JUDGE_PROMPT_REV = 'judge-v3'
 /** The revision a judgement is filed under: the reader's and the fixed rules' together, so a change to either judges
  *  every row again. Rows the rules settle cost nothing; the rest are read at most JUDGE_LIMIT a run, newest first. */
 export const JUDGE_REV = `${JUDGE_PROMPT_REV} ${WORDS_RULES_REV}`
 /** The most rows one run sends to the model. */
 export const JUDGE_LIMIT = 150
+/** The most tokens one answer may take. The model's own thinking counts toward it, and on this model it is on unless
+ *  turned off: at 2000 the first real run (2026-12-30) lost 24 of 150 rows, the longer ones, before their answer was
+ *  written. Only what is used is billed. */
+export const JUDGE_MAX_TOKENS = 16000
 /** The most pending rows one run reads at all. */
 const JUDGE_READ = 5000
 const PARALLEL = 4
@@ -75,6 +80,7 @@ export const JudgeSchema = z.object({
   why_guess: z.string().max(300).nullable(),
   standing: z.enum(['lasting', 'one_off', 'unknown']),
   instruction: z.string().nullable(),
+  stands_alone: z.boolean().nullable(),
   sense: z.enum(['do', 'avoid']).nullable(),
   topic: z.string().max(60).nullable(),
 })
@@ -96,6 +102,7 @@ export const JUDGE_SYSTEM = [
   '- why_guess: only when why_his is null and the reason is plain from his words: your reading of it in one short sentence. Null when it would be a stretch.',
   '- standing. lasting: it should hold for future work too (always, never, from now on, every time, in future, stop doing, a rule stated in general). one_off: a steer for this one piece (make this one shorter, swap that image). unknown when you cannot tell.',
   '- instruction: when verdict is instruction, the one sentence of his that carries it, copied character for character and whole. Null otherwise.',
+  '- stands_alone: only with an instruction. Imagine a person who makes things for him, who never saw this conversation and reads only that one sentence, with the subject beside it when one was given. True when they would know what to do, or never do, in future work. False when they would have to ask what it means: it answers a question they cannot see ("either one is fine"), it points at something the sentence does not name ("that font", "these", "the second one"), it is a run of picks or commands for the moment ("the blue, drop the logo, go"), or it only asks for better with nothing to act on ("get this to a ten"). A general sentence that names what it is about is true even when no subject was given. When you cannot tell, false. Null without an instruction.',
   '- sense and topic: only with an instruction. sense is do when he asks for something and avoid when he rules something out. topic is the thing the instruction is about in two to four plain lower-case words of your own (caption font, opening line, stock photos), so two instructions about the same thing can be found. Null otherwise.',
   '',
   'Rules that matter most:',
@@ -104,10 +111,11 @@ export const JUDGE_SYSTEM = [
   '3. A complaint about how a tool or a session behaved is way_of_working, even when he is angry. A complaint about how the work looks or reads is taste, even when he blames a tool for it.',
   '4. One answer for the whole block. When he says several things, give the one that matters most for future work, and set verdict mixed when he both likes and dislikes.',
   '',
-  'Four invented examples, to show the shape only:',
+  'Five invented examples, to show the shape only:',
   'Said: "the cover of the chips carousel is too busy, I want one image and five words at most because nobody reads a busy cover" -> kind taste, verdict disliked, about "the cover of the chips carousel", about_kind piece, part "the cover", disliked "too busy", wanted "one image and five words at most", why_his "because nobody reads a busy cover", standing unknown, instruction null.',
-  'Said: "never put a question mark in a title again" -> kind taste, verdict instruction, about null, about_kind null, part "the title", wanted null, standing lasting, instruction "never put a question mark in a title again", sense avoid, topic "question mark title".',
-  'Said: "stop asking me three questions at once, ask one" -> kind way_of_working, verdict instruction, about null, standing lasting, instruction "stop asking me three questions at once, ask one", sense avoid, topic "several questions".',
+  'Said: "never put a question mark in a title again" -> kind taste, verdict instruction, about null, about_kind null, part "the title", wanted null, standing lasting, instruction "never put a question mark in a title again", stands_alone true, sense avoid, topic "question mark title".',
+  'Said: "stop asking me three questions at once, ask one" -> kind way_of_working, verdict instruction, about null, standing lasting, instruction "stop asking me three questions at once, ask one", stands_alone true, sense avoid, topic "several questions".',
+  'Said: "either is fine as long as people stop and look" -> kind taste, verdict instruction, about null, standing lasting, instruction "either is fine as long as people stop and look", stands_alone false, sense do, topic "stopping power".',
   'The work session he said it in was titled: "Chips carousel cover". Said: "too busy, strip it back" -> kind taste, verdict disliked, about "chips carousel cover", about_kind piece, part "the cover", disliked "too busy", wanted "strip it back", standing unknown, instruction null.',
 ].join('\n')
 
@@ -236,15 +244,15 @@ export function ruleOf(r: JudgeRow): Pick<Judgement, 'kind' | 'verdict' | 'grade
  * The grade, by rule. Set aside: not taste, not his words, or nothing to learn from. Anchored: it says what it was
  * about, from the session, the source or the conversation he said it in (transcript), and what he thought. Partial: he
  * said what he thought and the subject is only the model's reading of his own words and the context beside them, or it
- * is a standing instruction, which can stand without one. Anything else has no subject and is unanchored: held, never
+ * is a standing instruction that makes sense alone, which can stand without one. Anything else has no subject and is unanchored: held, never
  * counted.
  */
-export function gradeOf(j: Pick<Judgement, 'kind' | 'verdict' | 'about_label' | 'about_origin' | 'standing' | 'instruction'>): Grade {
+export function gradeOf(j: Pick<Judgement, 'kind' | 'verdict' | 'about_label' | 'about_origin' | 'standing' | 'instruction' | 'scope'>): Grade {
   if (j.kind !== 'taste') return 'set_aside'
   if (j.verdict === 'none') return 'unanchored'
   if (j.about_label && (j.about_origin === 'session' || j.about_origin === 'source' || j.about_origin === 'transcript')) return 'anchored'
   if (j.about_label && j.about_origin === 'model_guess') return 'partial'
-  if (j.verdict === 'instruction' && j.standing === 'lasting' && j.instruction) return 'partial'
+  if (j.verdict === 'instruction' && j.standing === 'lasting' && j.instruction && j.scope.stands_alone === true) return 'partial'
   return 'unanchored'
 }
 
@@ -279,6 +287,10 @@ export function settle(r: JudgeRow, rule: Pick<Judgement, 'kind' | 'verdict' | '
     kind: rule.kind, standing: ctx.standing ?? 'unknown', grade: rule.grade, in_force: false, instruction: null, scope: {}, model: null,
   }
 }
+
+/** A lasting instruction about taste whose exact sentence was kept. Pure. */
+const lastingTaste = (j: Pick<Judgement, 'kind' | 'verdict' | 'standing' | 'instruction'>): boolean =>
+  j.verdict === 'instruction' && j.kind === 'taste' && j.standing === 'lasting' && j.instruction !== null
 
 /** What the model's answer becomes: every phrase checked against his words, the subject never invented, the grade by rule. Pure. */
 export function resolve(r: JudgeRow, a: JudgeAnswer, model: string): { judgement: Judgement; dropped: number } {
@@ -315,11 +327,11 @@ export function resolve(r: JudgeRow, a: JudgeAnswer, model: string): { judgement
     why: whyHis ?? guess, why_origin: whyHis ? 'krish' : guess ? 'model_guess' : 'none',
     kind, standing, grade: 'unanchored', in_force: false, instruction, scope: {}, model: model.slice(0, 80),
   }
+  // Whether the sentence makes sense alone is the model's reading, kept in scope; anything but a plain yes is a no.
+  if (j.verdict === 'instruction') j.scope = { venture: r.venture, sense: a.sense, topic: labelKey(line(a.topic, 60)), stands_alone: a.stands_alone === true }
   j.grade = gradeOf(j)
-  // In force: a lasting instruction about taste, in his exact words, that is anchored or partial. Nothing else.
-  j.in_force = j.verdict === 'instruction' && j.kind === 'taste' && j.standing === 'lasting' && j.instruction !== null
-    && (j.grade === 'anchored' || j.grade === 'partial')
-  if (j.verdict === 'instruction') j.scope = { venture: r.venture, sense: a.sense, topic: labelKey(line(a.topic, 60)) }
+  // In force: a lasting instruction about taste, in his exact words, that makes sense alone and is anchored or partial.
+  j.in_force = lastingTaste(j) && j.scope.stands_alone === true && (j.grade === 'anchored' || j.grade === 'partial')
   return { judgement: j, dropped }
 }
 
@@ -392,9 +404,13 @@ export interface JudgeResult {
   pending: number; byRule: number
   /** Rows sent to the model, those it gave no answer for, and those still waiting (over the limit, or no model). */
   asked: number; failed: number; waiting: number
+  /** Why the failed ones failed, by class only: refusal, max_tokens, unparsed (with where), or error. Never a word of his. */
+  failures: Record<string, number>
   /** Judgements written (or, on a dry run, that would be), by grade. */
   judged: number; anchored: number; partial: number; unanchored: number; setAside: number
   inForce: number
+  /** Lasting taste instructions held because they make no sense alone. */
+  notAlone: number
   /** Phrases the model gave as his that were not his words exactly, or held something secret-shaped: dropped. */
   phrasesDropped: number
   /** Rows the database refused whole, after a second try with no phrase of his. */
@@ -500,8 +516,8 @@ export async function clearWithdrawn(db: Db, write: boolean): Promise<{ withdraw
 
 /** The daily `judge` stage. With write false it reports what it would write. With no model, only the fixed rules run. */
 export async function judgePending(db: Db, llm: Llm | null, runId: string, opts: { write: boolean; limit?: number }): Promise<JudgeResult> {
-  const result: JudgeResult = { missing: false, withdrawn: 0, strikesKept: 0, pending: 0, byRule: 0, asked: 0, failed: 0, waiting: 0, judged: 0,
-    anchored: 0, partial: 0, unanchored: 0, setAside: 0, inForce: 0, phrasesDropped: 0, refused: 0, repaired: 0, conflicts: 0, preview: [] }
+  const result: JudgeResult = { missing: false, withdrawn: 0, strikesKept: 0, pending: 0, byRule: 0, asked: 0, failed: 0, failures: {}, waiting: 0, judged: 0,
+    anchored: 0, partial: 0, unanchored: 0, setAside: 0, inForce: 0, notAlone: 0, phrasesDropped: 0, refused: 0, repaired: 0, conflicts: 0, preview: [] }
   result.missing = !await judgementsThere(db)
   // No table to keep a judgement in: a real run pays for nothing it cannot keep. A dry run still reads, for its preview.
   if (result.missing && opts.write) return result
@@ -534,6 +550,7 @@ export async function judgePending(db: Db, llm: Llm | null, runId: string, opts:
       else if (j.grade === 'unanchored') result.unanchored++
       else result.setAside++
       if (j.in_force) result.inForce++
+      else if (lastingTaste(j) && j.scope.stands_alone !== true) result.notAlone++
     }
   }
   const settled: Judgement[] = []
@@ -548,10 +565,15 @@ export async function judgePending(db: Db, llm: Llm | null, runId: string, opts:
   result.waiting = forModel.length - asking.length
   result.asked = asking.length
   const ask = async (r: JudgeRow): Promise<Judgement | null> => {
-    // A row the model refused, cut off or could not be asked is failed and left for the next run.
-    const res = await llm!.structured({ schema: JudgeSchema, system: JUDGE_SYSTEM, maxTokens: 2000, cache: true,
+    // A row the model refused, cut off or could not be asked is failed, counted by why, and left for the next run.
+    const res = await llm!.structured({ schema: JudgeSchema, system: JUDGE_SYSTEM, maxTokens: JUDGE_MAX_TOKENS, cache: true,
       content: [{ type: 'text', text: renderRow(r) }] }).catch(() => null)
-    if (!res?.data) { result.failed++; return null }
+    if (!res?.data) {
+      const why = !res ? 'error' : res.failure === 'unparsed' && res.detail ? `unparsed (${res.detail})` : res.failure ?? 'unparsed'
+      result.failed++
+      result.failures[why] = (result.failures[why] ?? 0) + 1
+      return null
+    }
     result.repaired += res.repairs ?? 0
     const { judgement, dropped } = resolve(r, res.data, res.model)
     result.phrasesDropped += dropped

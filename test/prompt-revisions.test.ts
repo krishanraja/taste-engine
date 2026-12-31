@@ -45,7 +45,7 @@ const KNOWN: ReadonlyArray<readonly [reader: string, rev: string, hash: string]>
   ['floor', 'floor-v2', 'e82d8c9a51685d816161db7a7f94bf8b'],
   ['cues', 'cues-v1', 'e2ce18fc391c511b3a666aed4ac71d91'],
   ['voice', 'voice-v1', '7abf1c5450933d5145dd74762a69aae1'],
-  ['judge', 'judge-v2', '5be5159ad7d01df7537f4b4dd21a4e08'],
+  ['judge', 'judge-v3', '1943e1378e8f934e6e35fd403e3bf067'],
   ['exam', 'exam-v1', '277a5aa73fd7f06de29daedcc049f895'],
 ]
 

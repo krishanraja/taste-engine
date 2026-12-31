@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Db } from '../src/db.ts'
 import type { Llm } from '../src/llm.ts'
 import {
-  JUDGE_LIMIT, JUDGE_REV, JUDGE_SYSTEM, clearWithdrawn, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven,
+  JUDGE_LIMIT, JUDGE_MAX_TOKENS, JUDGE_REV, JUDGE_SYSTEM, clearWithdrawn, conflictsOf, gradeOf, judgePending, labelKey, renderRow, resolve, ruleOf, settle, subjectGiven,
   supported, verbatim, wordsOf, type InForce, type JudgeAnswer, type JudgeRow,
 } from '../src/judge/judge.ts'
 import { safeFields } from '../src/log.ts'
@@ -17,7 +17,7 @@ const row = (over: Partial<JudgeRow> = {}): JudgeRow => ({
 const answer = (over: Partial<JudgeAnswer> = {}): JudgeAnswer => ({
   kind: 'taste', verdict: 'disliked', about: null, about_kind: null, part: 'The Cover', liked: null, disliked: 'too busy',
   wanted: 'one image', why_his: 'because nobody reads a busy cover', why_guess: null, standing: 'unknown', instruction: null,
-  sense: null, topic: null, ...over,
+  stands_alone: null, sense: null, topic: null, ...over,
 })
 
 describe('what a row was about', () => {
@@ -142,7 +142,7 @@ describe('the fixed rules', () => {
 })
 
 describe('the grade', () => {
-  const base = { kind: 'taste', verdict: 'disliked', about_label: 'The chips carousel', about_origin: 'session', standing: 'unknown', instruction: null } as const
+  const base = { kind: 'taste', verdict: 'disliked', about_label: 'The chips carousel', about_origin: 'session', standing: 'unknown', instruction: null, scope: {} } as const
 
   it('is anchored when the session or the source says what it was about and he said what he thought', () => {
     expect(gradeOf(base)).toBe('anchored')
@@ -159,7 +159,7 @@ describe('the grade', () => {
   })
 
   it('is partial for a standing instruction with no subject, which can stand without one', () => {
-    expect(gradeOf({ ...base, about_label: null, about_origin: 'none', verdict: 'instruction', standing: 'lasting', instruction: 'never do that again' })).toBe('partial')
+    expect(gradeOf({ ...base, about_label: null, about_origin: 'none', verdict: 'instruction', standing: 'lasting', instruction: 'never put a question mark in a title', scope: { stands_alone: true } })).toBe('partial')
   })
 
   it('is unanchored with no subject, or with nothing he thought: held, never counted', () => {
@@ -205,14 +205,37 @@ describe('what the reader\'s answer becomes', () => {
   it('puts a lasting taste instruction in force in his exact words, with its sense and topic', () => {
     const r = row({ excerpt: 'never put a question mark in a title again' })
     const { judgement: j } = resolve(r, answer({ verdict: 'instruction', part: 'the title', disliked: null, wanted: null, why_his: null,
-      standing: 'lasting', instruction: 'never put a question mark in a title again', sense: 'avoid', topic: 'Question mark title' }), 'm')
+      standing: 'lasting', instruction: 'never put a question mark in a title again', stands_alone: true, sense: 'avoid', topic: 'Question mark title' }), 'm')
     expect(j).toMatchObject({ grade: 'partial', in_force: true, instruction: 'never put a question mark in a title again',
       scope: { venture: 'publication', sense: 'avoid', topic: 'question mark title' } })
   })
 
+  // Ruling (Krish, 2026-12-30): "yes, hold the instructions that make no sense alone".
+  it('holds a lasting instruction that makes no sense alone, whatever its subject', () => {
+    const r = row({ excerpt: 'either is fine as long as people stop and look' })
+    const instr = { verdict: 'instruction', part: null, disliked: null, wanted: null, why_his: null, standing: 'lasting',
+      instruction: 'either is fine as long as people stop and look' } as const
+    // No subject: held and counted toward nothing. An answer that leaves the question open is a no.
+    for (const stands_alone of [false, null]) {
+      expect(resolve(r, answer({ ...instr, stands_alone }), 'm').judgement).toMatchObject({ grade: 'unanchored', in_force: false, scope: { stands_alone: false } })
+    }
+    // A subject keeps what he said on file, but does not put a sentence nobody could follow in force.
+    const sent = row({ excerpt: 'either is fine as long as people stop and look', report_subject: 'The chips cover' })
+    expect(resolve(sent, answer({ ...instr, stands_alone: false }), 'm').judgement).toMatchObject({ grade: 'anchored', in_force: false })
+    expect(resolve(sent, answer({ ...instr, stands_alone: true }), 'm').judgement).toMatchObject({ grade: 'anchored', in_force: true })
+  })
+
+  it('counts the instructions it held because they make no sense alone', async () => {
+    const db: Db = { query: async <T,>(sql: string) => (sql.includes('to_regclass') ? [{ ok: true }]
+      : sql.includes('from public.taste_evidence e') && !sql.includes('j.in_force') ? [row({ id: 'e9', excerpt: 'always do it like the second one' })] : []) as T[], close: async () => {} }
+    const model: Llm = { model: 'stub', structured: async () => ({ failure: null, model: 'stub', data: answer({ verdict: 'instruction', part: null, disliked: null,
+      wanted: null, why_his: null, standing: 'lasting', instruction: 'always do it like the second one', stands_alone: false }) as never }) }
+    expect(await judgePending(db, model, 'run', { write: true })).toMatchObject({ judged: 1, inForce: 0, notAlone: 1, unanchored: 1 })
+  })
+
   it('puts nothing in force that is a one-off steer, about how he is worked with, or not his exact sentence', () => {
     const r = row({ excerpt: 'never put a question mark in a title again' })
-    const instr = { verdict: 'instruction', disliked: null, wanted: null, why_his: null, instruction: 'never put a question mark in a title again' } as const
+    const instr = { verdict: 'instruction', disliked: null, wanted: null, why_his: null, instruction: 'never put a question mark in a title again', stands_alone: true } as const
     expect(resolve(r, answer({ ...instr, standing: 'one_off' }), 'm').judgement.in_force).toBe(false)
     expect(resolve(r, answer({ ...instr, standing: 'lasting', kind: 'way_of_working' }), 'm').judgement).toMatchObject({ in_force: false, grade: 'set_aside' })
     expect(resolve(r, answer({ ...instr, standing: 'lasting', instruction: 'Never use question marks in titles.' }), 'm').judgement)
@@ -221,7 +244,7 @@ describe('what the reader\'s answer becomes', () => {
 
   it('lets the session say whether it is lasting, over the reader', () => {
     const r = row({ excerpt: 'never put a question mark in a title again', report_meta: { standing: 'one_off' } })
-    expect(resolve(r, answer({ verdict: 'instruction', standing: 'lasting', instruction: 'never put a question mark in a title again' }), 'm').judgement)
+    expect(resolve(r, answer({ verdict: 'instruction', standing: 'lasting', stands_alone: true, instruction: 'never put a question mark in a title again' }), 'm').judgement)
       .toMatchObject({ standing: 'one_off', in_force: false })
   })
 
@@ -470,7 +493,26 @@ describe('the stage', () => {
   it('counts a row the model would not answer as failed and writes no judgement for it', async () => {
     const { db } = fakeDb(true)
     const refuse: Llm = { model: 'stub', structured: async () => ({ data: null, failure: 'refusal', model: 'stub' }) }
-    expect(await judgePending(db, refuse, 'run', { write: true })).toMatchObject({ asked: 2, failed: 2, judged: 1 })
+    expect(await judgePending(db, refuse, 'run', { write: true })).toMatchObject({ asked: 2, failed: 2, failures: { refusal: 2 }, judged: 1 })
+  })
+
+  // The first real run (2026-12-30) lost 24 of 150 rows and could not say why: the model's thinking counts toward the
+  // answer's limit, and the limit was 2000.
+  it('leaves room for the thinking before the answer, and says why each failed row failed', async () => {
+    const { db } = fakeDb(true)
+    const limits: Array<number | undefined> = []
+    let n = 0
+    const failing: Llm = { model: 'stub', structured: async args => {
+      limits.push(args.maxTokens)
+      if (n++ === 0) return { data: null, failure: 'max_tokens', model: 'stub' }
+      throw new Error('a message that could quote his words')
+    } }
+    const r = await judgePending(db, failing, 'run', { write: true })
+    expect(r).toMatchObject({ asked: 2, failed: 2, failures: { max_tokens: 1, error: 1 } })
+    expect(limits).toEqual([JUDGE_MAX_TOKENS, JUDGE_MAX_TOKENS])
+    expect(JUDGE_MAX_TOKENS).toBeGreaterThanOrEqual(16000)
+    const cut: Llm = { model: 'stub', structured: async () => ({ data: null, failure: 'unparsed', detail: 'json', model: 'stub' }) }
+    expect((await judgePending(fakeDb(true).db, cut, 'run', { write: true })).failures).toEqual({ 'unparsed (json)': 2 })
   })
 
   it('writes a row again with no phrase of his when the database refuses it, and counts one it refuses twice', async () => {
