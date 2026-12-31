@@ -1,5 +1,0 @@
-# The judge's first real run, and the limit that cut some answers off
-
-Status: Krish asked for the judge's first real run on 30 December 2026 (GitHub run 52856423487). It filed 142 judgements (12 anchored, 65 partial, 21 unanchored, 44 set aside) and put 29 instructions in force. 24 of the 150 rows it asked the model about failed, so the run is recorded as failed. The answer limit was 2000 tokens and the model's own thinking counts toward it. It is now 16000, and a run records why each row failed, by class only. Krish then ruled that an instruction that makes no sense alone is held. The judge now answers that question for each instruction (`judge-v3`), and code puts one in force only on a plain yes, so what was already judged is read once more, newest first, at about the cost of the first run. The first run cost $1.74 for the judge.
-Next: read the next scheduled `taste_daily` run and check that `judge_failed` is 0 (or read its reason for the class) and read every instruction in force and every one held (`judge_not_alone`) by hand.
-North Star check (2026-12-30): holds.
