@@ -43,7 +43,7 @@ import { hasSecret, scrub, scrubRef } from './secrets.ts'
 // Until the migration is applied the stage writes nothing and counts judgements_table_missing; it never fails a run.
 
 /** The model reader's revision. A changed prompt or answer shape takes a new one (test/prompt-revisions.test.ts). */
-export const JUDGE_PROMPT_REV = 'judge-v3'
+export const JUDGE_PROMPT_REV = 'judge-v4'
 /** The revision a judgement is filed under: the reader's and the fixed rules' together, so a change to either judges
  *  every row again. Rows the rules settle cost nothing; the rest are read at most JUDGE_LIMIT a run, newest first. */
 export const JUDGE_REV = `${JUDGE_PROMPT_REV} ${WORDS_RULES_REV}`
@@ -93,14 +93,14 @@ export const JUDGE_SYSTEM = [
   '',
   'Answer these, and nothing else:',
   '- kind. taste: a judgement or wish about how made work looks, reads, sounds or feels, or what it should say. way_of_working: about how he wants to be worked with (how a session, a tool, a process or a hand-over should behave), with no judgement of the work itself. not_his_words: the text is plainly something a machine or another person wrote that was pasted in (a prompt, a report, a summary, a listing, quoted output). no_content: a bare yes, a pick with nothing said about it, a greeting, or a fragment nothing can be learned from.',
-  '- verdict. liked, disliked, or mixed when he does both. instruction when he says what to do or never do. approval for a yes or a pick. none when he judges nothing.',
+  '- verdict. liked, disliked, or mixed when he does both. instruction when he says what to do or never do, or what something should or should not be from now on, even when the sentence says both. approval for a yes or a pick. none when he judges nothing.',
   '- about: the thing he is talking about. First, the words in a "Krish said" line that name it, copied character for character (for example the words "the cover" or "this week\'s carousel"). When his words name nothing or only point ("this", "it", "that one"), and a "What he was looking at" line, the session\'s title or the work that session made says what the work was, you may name it in a few plain words, using only words found in his words and in those lines. Null when the subject is already given, and null when neither his words nor that context says what it was. Never write a subject they do not support: a guess is worse than none.',
   '- about_kind: what kind of thing that is: piece (a finished piece of content), draft, title, card (a saved inspiration), idea, page, screen, asset (a picture, clip, sound or file), proposal, brand, or other. Null when about is null and no subject was given.',
   '- part: the element he is judging, in one to four plain words of your own (the cover, the captions, the opening line, the music, the pacing, the colours). Null when he judges the whole thing or you cannot tell.',
   '- liked, disliked, wanted: the phrase of his that says what he liked, what he disliked, and what he wants instead or next, each copied character for character from a "Krish said" line, each as short as it can be while still making sense alone. Null where he says none.',
   '- why_his: his own reason, copied character for character, only when he gives one (after because, so, since, or a plain statement of the effect). Null otherwise.',
   '- why_guess: only when why_his is null and the reason is plain from his words: your reading of it in one short sentence. Null when it would be a stretch.',
-  '- standing. lasting: it should hold for future work too (always, never, from now on, every time, in future, stop doing, a rule stated in general). one_off: a steer for this one piece (make this one shorter, swap that image). unknown when you cannot tell.',
+  '- standing. lasting: it should hold for future work too (always, never, from now on, every time, in future, stop doing, a rule stated in general). one_off: a steer for this one piece (make this one shorter, swap that image), or a job to do once, however broad it sounds: go and build it, look through these and fix them, merge it, find another option while you are there, or we went too far on that one. Once the job is done, nothing is left to follow. The words always or every do not make a job lasting when what he asks for is the job. unknown when you cannot tell.',
   '- instruction: when verdict is instruction, the one sentence of his that carries it, copied character for character and whole. Null otherwise.',
   '- stands_alone: only with an instruction. Imagine a person who makes things for him, who never saw this conversation and reads only that one sentence, with the subject beside it when one was given. True when they would know what to do, or never do, in future work. False when they would have to ask what it means: it answers a question they cannot see ("either one is fine"), it points at something the sentence does not name ("that font", "these", "the second one"), it is a run of picks or commands for the moment ("the blue, drop the logo, go"), or it only asks for better with nothing to act on ("get this to a ten"). A general sentence that names what it is about is true even when no subject was given. When you cannot tell, false. Null without an instruction.',
   '- sense and topic: only with an instruction. sense is do when he asks for something and avoid when he rules something out. topic is the thing the instruction is about in two to four plain lower-case words of your own (caption font, opening line, stock photos), so two instructions about the same thing can be found. Null otherwise.',
@@ -111,11 +111,12 @@ export const JUDGE_SYSTEM = [
   '3. A complaint about how a tool or a session behaved is way_of_working, even when he is angry. A complaint about how the work looks or reads is taste, even when he blames a tool for it.',
   '4. One answer for the whole block. When he says several things, give the one that matters most for future work, and set verdict mixed when he both likes and dislikes.',
   '',
-  'Five invented examples, to show the shape only:',
+  'Six invented examples, to show the shape only:',
   'Said: "the cover of the chips carousel is too busy, I want one image and five words at most because nobody reads a busy cover" -> kind taste, verdict disliked, about "the cover of the chips carousel", about_kind piece, part "the cover", disliked "too busy", wanted "one image and five words at most", why_his "because nobody reads a busy cover", standing unknown, instruction null.',
   'Said: "never put a question mark in a title again" -> kind taste, verdict instruction, about null, about_kind null, part "the title", wanted null, standing lasting, instruction "never put a question mark in a title again", stands_alone true, sense avoid, topic "question mark title".',
   'Said: "stop asking me three questions at once, ask one" -> kind way_of_working, verdict instruction, about null, standing lasting, instruction "stop asking me three questions at once, ask one", stands_alone true, sense avoid, topic "several questions".',
   'Said: "either is fine as long as people stop and look" -> kind taste, verdict instruction, about null, standing lasting, instruction "either is fine as long as people stop and look", stands_alone false, sense do, topic "stopping power".',
+  'Said: "can you go through every poster we have and sort out the ones that look tired" -> kind taste, verdict instruction, about "every poster we have", about_kind asset, standing one_off, instruction "can you go through every poster we have and sort out the ones that look tired", stands_alone true, sense do, topic "tired posters".',
   'The work session he said it in was titled: "Chips carousel cover". Said: "too busy, strip it back" -> kind taste, verdict disliked, about "chips carousel cover", about_kind piece, part "the cover", disliked "too busy", wanted "strip it back", standing unknown, instruction null.',
 ].join('\n')
 

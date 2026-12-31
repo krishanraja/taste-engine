@@ -329,6 +329,8 @@ describe('what the reader\'s answer becomes', () => {
     expect(JUDGE_SYSTEM).toContain('"The work session he said it in was titled"')
     expect(JUDGE_SYSTEM).toContain('"Work that session made around then"')
     expect(JUDGE_SYSTEM).toContain('a subject named this way is a guess')
+    // A job to do once is never a standing instruction (read by hand on 2026-12-31: four of 28 in force were jobs).
+    expect(JUDGE_SYSTEM).toContain('or a job to do once, however broad it sounds')
     expect(JUDGE_SYSTEM).toContain('If his words and that context do not support a subject, and none was given, about is null.')
   })
 
